@@ -1,0 +1,640 @@
+import { useState } from "react";
+import {
+  Store,
+  FileText,
+  Receipt,
+  CalendarDays,
+  Bell,
+  MessageCircle,
+  CreditCard,
+  ShieldCheck,
+  Save,
+  Building2,
+  Upload,
+  CheckCircle,
+} from "lucide-react";
+
+import {
+  btnPrimary,
+  btnSecondary,
+  formInput,
+} from "../../components/ui/classes";
+import FormGroup from "../../components/ui/FormGroup";
+import {
+  PageHeader,
+  Toast,
+  pageStack,
+  panelClass,
+  textareaClass,
+} from "../../components/ui/common";
+
+const defaultSettings = {
+  business: {
+    name: "My Business",
+    owner: "Business Owner",
+    phone: "",
+    email: "",
+    address: "",
+    city: "",
+    state: "",
+    pincode: "",
+    gstin: "",
+  },
+  invoice: {
+    prefix: "INV",
+    nextNumber: "1001",
+    footer: "Thank you for your business!",
+    showLogo: true,
+    showGst: true,
+  },
+  tax: {
+    enabled: true,
+    gstRate: "18",
+    taxLabel: "GST",
+    pricesIncludeTax: false,
+  },
+  rental: {
+    defaultUnit: "Daily",
+    gracePeriod: "0",
+    lateFee: "100",
+    depositRequired: true,
+    allowPartialReturn: true,
+  },
+  notifications: {
+    lowStock: true,
+    upcomingRental: true,
+    overdueRental: true,
+    pendingPayment: true,
+    expiry: true,
+  },
+  whatsapp: {
+    enabled: false,
+    number: "",
+    rentalReminder: true,
+    paymentReminder: true,
+    invoiceSharing: true,
+  },
+};
+
+const sections = [
+  { id: "business", label: "Business Profile", icon: Store },
+  { id: "invoice", label: "Invoice Settings", icon: FileText },
+  { id: "tax", label: "Tax Settings", icon: Receipt },
+  { id: "rental", label: "Rental Settings", icon: CalendarDays },
+  { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
+  { id: "subscription", label: "Subscription", icon: CreditCard },
+];
+
+export default function Settings() {
+  const [activeSection, setActiveSection] = useState("business");
+  const [settings, setSettings] = useState(defaultSettings);
+  const [toast, setToast] = useState("");
+
+  const updateSection = (section, field, value) => {
+    setSettings((previous) => ({
+      ...previous,
+      [section]: {
+        ...previous[section],
+        [field]: value,
+      },
+    }));
+  };
+
+  const showToast = (message) => {
+    setToast(message);
+    setTimeout(() => setToast(""), 2500);
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+
+    // Frontend demo only. Backend persistence will be added later.
+    showToast("Settings saved in this demo session.");
+  };
+
+  // Text / number / select input bound to settings[section][field]
+  const field = (section, key, label, props = {}) => {
+    const { full, hint, options, rows, ...inputProps } = props;
+
+    let control;
+
+    if (options) {
+      control = (
+        <select
+          value={settings[section][key]}
+          onChange={(e) => updateSection(section, key, e.target.value)}
+          className={formInput}
+        >
+          {options.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      );
+    } else if (rows) {
+      control = (
+        <textarea
+          rows={rows}
+          value={settings[section][key]}
+          onChange={(e) => updateSection(section, key, e.target.value)}
+          className={textareaClass}
+          {...inputProps}
+        />
+      );
+    } else {
+      control = (
+        <input
+          value={settings[section][key]}
+          onChange={(e) => updateSection(section, key, e.target.value)}
+          className={formInput}
+          {...inputProps}
+        />
+      );
+    }
+
+    return (
+      <div className={full ? "col-span-full" : ""}>
+        <FormGroup label={label}>
+          {control}
+          {hint && <small className="text-[11px] text-slate-400">{hint}</small>}
+        </FormGroup>
+      </div>
+    );
+  };
+
+  const toggle = (section, key, label, description) => (
+    <SettingToggle
+      label={label}
+      description={description}
+      checked={settings[section][key]}
+      onChange={(value) => updateSection(section, key, value)}
+    />
+  );
+
+  const renderBusiness = () => (
+    <>
+      <SectionHeading
+        title="Business Profile"
+        subtitle="Manage your shop information and contact details."
+      />
+
+      <div className="mb-6 flex flex-col items-start gap-4 rounded-[10px] border border-slate-200 bg-slate-50 p-4 min-[481px]:flex-row min-[481px]:items-center">
+        <div className="flex size-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+          <Building2 size={27} />
+        </div>
+
+        <div>
+          <strong className="text-[13px] font-semibold text-slate-800">
+            Business Logo
+          </strong>
+          <p className="mt-1 mb-2.5 text-xs text-slate-500">
+            Upload your business logo for invoices.
+          </p>
+          <button
+            type="button"
+            className={btnSecondary}
+            onClick={() =>
+              showToast("Logo upload will be available with backend integration.")
+            }
+          >
+            <Upload size={14} />
+            Upload Logo
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
+        {field("business", "name", "Business Name *", {
+          placeholder: "Enter business name",
+        })}
+        {field("business", "owner", "Owner Name", {
+          placeholder: "Enter owner name",
+        })}
+        {field("business", "phone", "Phone Number", {
+          placeholder: "Enter phone number",
+        })}
+        {field("business", "email", "Email Address", {
+          type: "email",
+          placeholder: "Enter email address",
+        })}
+        {field("business", "address", "Business Address", {
+          full: true,
+          rows: 3,
+          placeholder: "Enter complete business address",
+        })}
+        {field("business", "city", "City", { placeholder: "Enter city" })}
+        {field("business", "state", "State", { placeholder: "Enter state" })}
+        {field("business", "pincode", "PIN Code", {
+          placeholder: "Enter PIN code",
+        })}
+        {field("business", "gstin", "GSTIN", {
+          placeholder: "Enter GSTIN (optional)",
+        })}
+      </div>
+    </>
+  );
+
+  const renderInvoice = () => (
+    <>
+      <SectionHeading
+        title="Invoice Settings"
+        subtitle="Customize your sales and rental invoice preferences."
+      />
+
+      <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
+        {field("invoice", "prefix", "Invoice Prefix")}
+        {field("invoice", "nextNumber", "Next Invoice Number", {
+          type: "number",
+          min: "1",
+        })}
+        {field("invoice", "footer", "Invoice Footer Message", {
+          full: true,
+          rows: 3,
+        })}
+      </div>
+
+      <Options>
+        {toggle(
+          "invoice",
+          "showLogo",
+          "Show business logo",
+          "Display your business logo on invoices."
+        )}
+        {toggle(
+          "invoice",
+          "showGst",
+          "Show GST details",
+          "Display applicable GST information on invoices."
+        )}
+      </Options>
+    </>
+  );
+
+  const renderTax = () => (
+    <>
+      <SectionHeading
+        title="Tax Settings"
+        subtitle="Configure the default tax preferences for your business."
+      />
+
+      <Options className="mt-0 mb-6">
+        {toggle(
+          "tax",
+          "enabled",
+          "Enable tax calculation",
+          "Allow tax calculations on sales and rental invoices."
+        )}
+        {toggle(
+          "tax",
+          "pricesIncludeTax",
+          "Prices include tax",
+          "Treat entered product prices as tax-inclusive."
+        )}
+      </Options>
+
+      <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
+        {field("tax", "taxLabel", "Tax Name")}
+        {field("tax", "gstRate", "Default Tax Rate (%)", {
+          type: "number",
+          min: "0",
+          max: "100",
+        })}
+      </div>
+    </>
+  );
+
+  const renderRental = () => (
+    <>
+      <SectionHeading
+        title="Rental Settings"
+        subtitle="Set default rental duration and return policies."
+      />
+
+      <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
+        {field("rental", "defaultUnit", "Default Rental Unit", {
+          options: ["Hourly", "Daily", "Weekly", "Monthly"],
+        })}
+        {field("rental", "gracePeriod", "Grace Period (Days)", {
+          type: "number",
+          min: "0",
+        })}
+        {field("rental", "lateFee", "Default Late Fee (₹)", {
+          type: "number",
+          min: "0",
+        })}
+      </div>
+
+      <Options>
+        {toggle(
+          "rental",
+          "depositRequired",
+          "Security deposit required",
+          "Enable security deposit collection for rentals."
+        )}
+        {toggle(
+          "rental",
+          "allowPartialReturn",
+          "Allow partial returns",
+          "Allow customers to return rented items separately."
+        )}
+      </Options>
+    </>
+  );
+
+  const renderNotifications = () => (
+    <>
+      <SectionHeading
+        title="Notifications"
+        subtitle="Choose which business alerts you want to receive."
+      />
+
+      <Options className="mt-0">
+        {toggle(
+          "notifications",
+          "lowStock",
+          "Low stock alerts",
+          "Get notified when product quantity reaches minimum stock."
+        )}
+        {toggle(
+          "notifications",
+          "upcomingRental",
+          "Upcoming rental returns",
+          "Receive alerts before rental return dates."
+        )}
+        {toggle(
+          "notifications",
+          "overdueRental",
+          "Overdue rental alerts",
+          "Get notified when rental items are not returned on time."
+        )}
+        {toggle(
+          "notifications",
+          "pendingPayment",
+          "Pending payment alerts",
+          "Receive alerts for outstanding customer payments."
+        )}
+        {toggle(
+          "notifications",
+          "expiry",
+          "Product expiry alerts",
+          "Receive alerts for products with expiry dates."
+        )}
+      </Options>
+    </>
+  );
+
+  const renderWhatsapp = () => (
+    <>
+      <SectionHeading
+        title="WhatsApp Integration"
+        subtitle="Configure WhatsApp sharing and reminder preferences."
+      />
+
+      <Options className="mt-0 mb-6">
+        {toggle(
+          "whatsapp",
+          "enabled",
+          "Enable WhatsApp features",
+          "Enable WhatsApp sharing and messaging features."
+        )}
+      </Options>
+
+      <div className="grid grid-cols-1 gap-4">
+        {field("whatsapp", "number", "WhatsApp Business Number", {
+          type: "tel",
+          placeholder: "Enter number with country code",
+          hint: "Example: +919876543210",
+        })}
+      </div>
+
+      <Options>
+        {toggle(
+          "whatsapp",
+          "rentalReminder",
+          "Rental reminders",
+          "Share upcoming and overdue rental reminders."
+        )}
+        {toggle(
+          "whatsapp",
+          "paymentReminder",
+          "Payment reminders",
+          "Share outstanding payment reminders."
+        )}
+        {toggle(
+          "whatsapp",
+          "invoiceSharing",
+          "Invoice sharing",
+          "Allow invoices to be shared through WhatsApp."
+        )}
+      </Options>
+
+      <InfoBox icon={MessageCircle}>
+        Actual automated WhatsApp messaging requires a supported WhatsApp
+        Business integration and backend configuration.
+      </InfoBox>
+    </>
+  );
+
+  const renderSubscription = () => (
+    <>
+      <SectionHeading
+        title="Subscription & Plan"
+        subtitle="View your current platform subscription."
+      />
+
+      <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-5">
+        <div className="flex flex-col items-start justify-between gap-3 min-[481px]:flex-row">
+          <div>
+            <span className="text-[10px] font-bold tracking-[1.5px] text-blue-600">
+              CURRENT PLAN
+            </span>
+            <h2 className="mt-1 text-xl font-bold text-slate-800">
+              Basic Plan
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              For small businesses getting started.
+            </p>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-green-100 px-2.5 py-1.5 text-[11px] font-semibold text-green-700">
+            <CheckCircle size={14} />
+            Demo Active
+          </span>
+        </div>
+
+        <div className="my-5 grid grid-cols-3 gap-3">
+          {[
+            ["Businesses", "1"],
+            ["Branches", "1"],
+            ["Staff", "Multiple"],
+          ].map(([label, value]) => (
+            <div
+              key={label}
+              className="rounded-lg border border-slate-200 bg-white p-3"
+            >
+              <span className="block text-[11px] text-slate-500">{label}</span>
+              <strong className="mt-1 block text-sm font-bold text-slate-800">
+                {value}
+              </strong>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className={btnPrimary}
+          onClick={() =>
+            showToast(
+              "Plan upgrades will be managed through the Super Admin platform."
+            )
+          }
+        >
+          View Available Plans
+        </button>
+      </div>
+
+      <InfoBox icon={ShieldCheck}>
+        Subscription management, payments and plan activation will be
+        connected to the Super Admin module in the backend.
+      </InfoBox>
+    </>
+  );
+
+  const renderActiveSection = () => {
+    switch (activeSection) {
+      case "business":
+        return renderBusiness();
+      case "invoice":
+        return renderInvoice();
+      case "tax":
+        return renderTax();
+      case "rental":
+        return renderRental();
+      case "notifications":
+        return renderNotifications();
+      case "whatsapp":
+        return renderWhatsapp();
+      case "subscription":
+        return renderSubscription();
+      default:
+        return renderBusiness();
+    }
+  };
+
+  return (
+    <div className={pageStack}>
+      <Toast message={toast} />
+
+      <PageHeader
+        title="Settings"
+        subtitle="Manage your business preferences and configurations."
+      />
+
+      <div className="grid grid-cols-1 items-start gap-4 min-[901px]:grid-cols-[240px_1fr] min-[701px]:gap-[22px]">
+        {/* SECTION MENU */}
+
+        <aside className={`${panelClass} p-3 min-[901px]:sticky min-[901px]:top-[84px]`}>
+          <h3 className="px-2.5 pt-1.5 pb-2.5 text-[10px] font-bold tracking-[1.5px] text-slate-400">
+            GENERAL SETTINGS
+          </h3>
+
+          <div className="flex gap-1 overflow-x-auto min-[901px]:flex-col min-[901px]:overflow-visible">
+            {sections.map((section) => {
+              const Icon = section.icon;
+
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  className={`flex shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 px-3 py-2.5 text-left text-xs font-semibold whitespace-nowrap transition duration-200 ${
+                    activeSection === section.id
+                      ? "bg-blue-50 text-blue-600"
+                      : "bg-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                  }`}
+                  onClick={() => setActiveSection(section.id)}
+                >
+                  <Icon size={17} />
+                  {section.label}
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* CONTENT */}
+
+        <main className={`${panelClass} min-w-0 p-[17px] min-[701px]:p-6`}>
+          <form onSubmit={handleSave}>
+            {renderActiveSection()}
+
+            {activeSection !== "subscription" && (
+              <div className="mt-6 flex justify-end border-t border-slate-200 pt-4">
+                <button type="submit" className={`${btnPrimary} w-full min-[481px]:w-auto`}>
+                  <Save size={16} />
+                  Save Settings
+                </button>
+              </div>
+            )}
+          </form>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Small presentational helpers ---------- */
+
+function SectionHeading({ title, subtitle }) {
+  return (
+    <div className="mb-5">
+      <h2 className="text-lg font-bold text-slate-800">{title}</h2>
+      <p className="mt-1.5 text-xs text-slate-500">{subtitle}</p>
+    </div>
+  );
+}
+
+function Options({ className = "mt-6", children }) {
+  return (
+    <div className={`overflow-hidden rounded-[10px] border border-slate-200 ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+function InfoBox({ icon: Icon, children }) {
+  return (
+    <div className="mt-5 flex items-start gap-3 rounded-[10px] border border-blue-100 bg-blue-50 px-4 py-3.5 text-blue-600">
+      <Icon size={18} className="mt-0.5 shrink-0" />
+      <p className="text-xs leading-relaxed text-slate-600">{children}</p>
+    </div>
+  );
+}
+
+function SettingToggle({ label, description, checked, onChange }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-4 py-3.5 last:border-b-0">
+      <div>
+        <strong className="text-[13px] font-semibold text-slate-800">
+          {label}
+        </strong>
+        <p className="mt-1 text-xs text-slate-500">{description}</p>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        className={`relative h-[22px] w-10 shrink-0 cursor-pointer rounded-full border-0 transition-colors duration-200 ${
+          checked ? "bg-blue-600" : "bg-slate-300"
+        }`}
+        onClick={() => onChange(!checked)}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-[18px] rounded-full bg-white shadow transition-transform duration-200 ${
+            checked ? "translate-x-[18px]" : ""
+          }`}
+        />
+      </button>
+    </div>
+  );
+}

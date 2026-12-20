@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+/* Steel & Brass theme tokens (usable as bg-steel, text-brass, border-sand-border, ...) */
+@theme {
+  --font-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+
+  --color-steel: #26292e;
+  --color-brass: #9a6b26;
+  --color-brass-dark: #80561f;
+  --color-gold: #d6b77c;
+  --color-sand: #f3f2ee;
+  --color-sand-light: #f8f4ed;
+  --color-sand-border: #e6e3dc;
+
+  /* Modal fade-in (use as: animate-modal-enter) */
+  --animate-modal-enter: modal-enter 0.2s ease;
+
+  @keyframes modal-enter {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

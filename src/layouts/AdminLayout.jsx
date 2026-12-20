@@ -1,0 +1,34 @@
+import { useState } from "react";
+import { Outlet } from "react-router-dom";
+
+import Sidebar from "../components/layout/Sidebar";
+import Topbar from "../components/layout/Topbar";
+import { useAuth } from "../context/AuthContext";
+
+export default function AdminLayout() {
+  const { user } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const closeSidebar = () => setSidebarOpen(false);
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Sidebar
+        user={user}
+        isOpen={sidebarOpen}
+        onClose={closeSidebar}
+      />
+
+      <div className="flex min-h-screen min-w-0 flex-col md:ml-[250px]">
+        <Topbar
+          user={user}
+          onMenuClick={() => setSidebarOpen((prev) => !prev)}
+        />
+
+        <main className="min-w-0 flex-1 p-4 md:p-6">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}
