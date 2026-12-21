@@ -75,16 +75,6 @@ export const ownerNavigation = [
     title: "FINANCE",
     items: [
       {
-        label: "Sales Billing",
-        path: "/sales-billing",
-        icon: Receipt,
-      },
-      {
-        label: "Rental Billing",
-        path: "/rental-billing",
-        icon: CreditCard,
-      },
-      {
         label: "Expenses",
         path: "/expenses",
         icon: Wallet,

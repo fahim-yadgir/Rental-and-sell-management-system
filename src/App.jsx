@@ -13,8 +13,6 @@ import Rentals from "./pages/rentals/Rentals";
 import Purchases from "./pages/purchases/Purchases";
 import Customers from "./pages/customers/Customers";
 import Suppliers from "./pages/suppliers/Suppliers";
-import SalesBilling from "./pages/billing/SalesBilling";
-import RentalBilling from "./pages/billing/RentalBilling";
 import Expenses from "./pages/expenses/Expenses";
 import Payments from "./pages/payments/Payments";
 import Alerts from "./pages/alerts/Alerts";
@@ -45,8 +43,8 @@ const routes = [
   { path: "purchases", element: <Purchases />, roles: OWNER_STAFF },
   { path: "customers", element: <Customers />, roles: OWNER_STAFF },
   { path: "suppliers", element: <Suppliers />, roles: OWNER_STAFF },
-  { path: "sales-billing", element: <SalesBilling />, roles: OWNER_STAFF },
-  { path: "rental-billing", element: <RentalBilling />, roles: OWNER_STAFF },
+  { path: "sales-billing", element: <Navigate to="/sales" replace />, roles: OWNER_STAFF },
+  { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
   { path: "expenses", element: <Expenses />, roles: OWNER_STAFF },
   { path: "payments", element: <Payments />, roles: OWNER_STAFF },
   { path: "alerts", element: <Alerts />, roles: OWNER_STAFF },

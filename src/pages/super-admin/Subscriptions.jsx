@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from "react";
 import {
   Search,
@@ -16,6 +15,7 @@ import {
   IndianRupee,
   Trash2,
   Power,
+  CalendarClock,
 } from "lucide-react";
 
 const initialPlans = [
@@ -162,6 +162,89 @@ const formatDate = (date) => {
   });
 };
 
+const EXPIRING_SOON_DAYS = 7; // active, but ending within this many days
+const WARM_EXPIRED_DAYS = 30; // expired up to this long ago = "Warm", older = "Cold"
+
+const plural = (count) => `${count} day${count === 1 ? "" : "s"}`;
+
+const startOfToday = () => {
+  const now = new Date();
+  now.setHours(0, 0, 0, 0);
+  return now;
+};
+
+const daysBetween = (date, today) => {
+  if (!date) return null;
+  const target = new Date(`${date}T00:00:00`);
+  return Math.round((target - today) / 86400000);
+};
+
+// One place that decides which state a subscription is in, based on its dates.
+function getMembership(item, today) {
+  const daysLeft = daysBetween(item.expiryDate, today);
+  const unpaid = ["Pending", "Failed"].includes(item.paymentStatus);
+  const base = { daysLeft, unpaid, expiringSoon: false };
+
+  if (item.status === "Suspended") {
+    return {
+      ...base,
+      state: "suspended",
+      statusLabel: "Suspended",
+      hint: "Access paused",
+      hintClass: "text-slate-500",
+    };
+  }
+
+  if (item.status === "Expired" || (daysLeft !== null && daysLeft < 0)) {
+    const daysAgo = daysLeft === null ? 0 : Math.max(0, -daysLeft);
+    const warm = daysAgo <= WARM_EXPIRED_DAYS;
+
+    return {
+      ...base,
+      state: warm ? "warm" : "cold",
+      statusLabel: warm ? "Warm Expired" : "Cold Expired",
+      hint: daysAgo === 0 ? "Expired" : `Expired ${plural(daysAgo)} ago`,
+      hintClass: warm ? "text-orange-600" : "text-red-600",
+    };
+  }
+
+  if (daysLeft === null) {
+    return {
+      ...base,
+      state: "active",
+      statusLabel: "Active",
+      hint: "No expiry date",
+      hintClass: "text-slate-500",
+    };
+  }
+
+  const expiringSoon = daysLeft <= EXPIRING_SOON_DAYS;
+
+  return {
+    ...base,
+    expiringSoon,
+    state: "active",
+    statusLabel: "Active",
+    hint: daysLeft === 0 ? "Expires today" : `${plural(daysLeft)} left`,
+    hintClass: expiringSoon ? "text-amber-600" : "text-green-600",
+  };
+}
+
+// Options for the Membership Status dropdown (counts are added when rendering).
+const membershipFilters = [
+  { value: "All", label: "All", test: () => true },
+  { value: "DaysLeft", label: "Days Left", test: (m) => m.state === "active" },
+  {
+    value: "ExpiringSoon",
+    label: "Expiring Soon",
+    test: (m) => m.state === "active" && m.expiringSoon,
+  },
+  { value: "WarmExpired", label: "Warm Expired", test: (m) => m.state === "warm" },
+  { value: "ColdExpired", label: "Cold Expired", test: (m) => m.state === "cold" },
+  { value: "FeesRemaining", label: "Fees Remaining", test: (m) => m.unpaid },
+  { value: "Suspended", label: "Suspended", test: (m) => m.state === "suspended" },
+];
+
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 
@@ -176,6 +259,8 @@ function StatusBadge({ status }) {
     Paid: "bg-green-50 text-green-700 ring-green-200",
     Pending: "bg-amber-50 text-amber-700 ring-amber-200",
     Failed: "bg-red-50 text-red-700 ring-red-200",
+    "Warm Expired": "bg-orange-50 text-orange-700 ring-orange-200",
+    "Cold Expired": "bg-red-50 text-red-700 ring-red-200",
   };
 
   return (
@@ -240,23 +325,44 @@ export default function Subscriptions() {
   const [planForm, setPlanForm] = useState(emptyPlan);
   const [subscriptionForm, setSubscriptionForm] = useState(emptySubscription);
 
+  const [today] = useState(startOfToday);
+
+  // Every subscription plus its date-based membership state.
+  const membershipList = useMemo(
+    () =>
+      subscriptions.map((item) => ({
+        ...item,
+        membership: getMembership(item, today),
+      })),
+    [subscriptions, today]
+  );
+
   const stats = useMemo(() => {
-    const active = subscriptions.filter((item) => item.status === "Active").length;
-    const expired = subscriptions.filter((item) => item.status === "Expired").length;
-    const pending = subscriptions.filter(
-      (item) => item.paymentStatus === "Pending"
+    const active = membershipList.filter(
+      (item) => item.membership.state === "active"
     ).length;
 
-    const revenue = subscriptions
+    const expired = membershipList.filter(
+      (item) =>
+        item.membership.state === "warm" || item.membership.state === "cold"
+    ).length;
+
+    const pending = membershipList.filter(
+      (item) => item.membership.unpaid
+    ).length;
+
+    const revenue = membershipList
       .filter(
-        (item) => item.status === "Active" && item.paymentStatus === "Paid"
+        (item) =>
+          item.membership.state === "active" && item.paymentStatus === "Paid"
       )
       .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
     return { active, expired, pending, revenue };
-  }, [subscriptions]);
+  }, [membershipList]);
 
-  const filteredSubscriptions = subscriptions.filter((item) => {
+  // Search and plan filters apply first, so the dropdown counts match the rows you get.
+  const searchedSubscriptions = membershipList.filter((item) => {
     const term = search.toLowerCase();
 
     const matchesSearch =
@@ -264,13 +370,26 @@ export default function Subscriptions() {
       item.owner.toLowerCase().includes(term) ||
       item.id.toLowerCase().includes(term);
 
-    const matchesStatus =
-      statusFilter === "All" || item.status === statusFilter;
-
     const matchesPlan = planFilter === "All" || item.plan === planFilter;
 
-    return matchesSearch && matchesStatus && matchesPlan;
+    return matchesSearch && matchesPlan;
   });
+
+  const membershipCounts = Object.fromEntries(
+    membershipFilters.map((option) => [
+      option.value,
+      searchedSubscriptions.filter((item) => option.test(item.membership))
+        .length,
+    ])
+  );
+
+  const activeMembershipFilter =
+    membershipFilters.find((option) => option.value === statusFilter) ||
+    membershipFilters[0];
+
+  const filteredSubscriptions = searchedSubscriptions.filter((item) =>
+    activeMembershipFilter.test(item.membership)
+  );
 
   const filteredPlans = plans.filter((plan) => {
     const term = search.toLowerCase();
@@ -451,7 +570,8 @@ export default function Subscriptions() {
             item.billingCycle,
             item.startDate,
             item.expiryDate,
-            item.status,
+            item.membership.statusLabel,
+            item.membership.daysLeft ?? "",
             item.paymentStatus,
           ])
         : filteredPlans.map((item) => [
@@ -476,6 +596,7 @@ export default function Subscriptions() {
             "Start Date",
             "Expiry Date",
             "Status",
+            "Days Left",
             "Payment Status",
           ]
         : [
@@ -667,7 +788,7 @@ export default function Subscriptions() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
             <div className="relative min-w-0 sm:w-64">
               <Search
                 size={16}
@@ -687,16 +808,24 @@ export default function Subscriptions() {
 
             {activeTab === "subscriptions" && (
               <>
-                <select
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  className={`${inputClass} sm:w-36`}
-                >
-                  <option value="All">All Status</option>
-                  <option value="Active">Active</option>
-                  <option value="Expired">Expired</option>
-                  <option value="Suspended">Suspended</option>
-                </select>
+                <label className="flex min-w-0 flex-col gap-1 sm:w-52">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                    <CalendarClock size={14} className="text-blue-600" />
+                    Membership Status
+                  </span>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    className={inputClass}
+                  >
+                    {membershipFilters.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label} ({membershipCounts[option.value]})
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
                 <select
                   value={planFilter}
@@ -794,11 +923,16 @@ export default function Subscriptions() {
                     </td>
 
                     <td className="whitespace-nowrap px-4 py-4 text-slate-600">
-                      {formatDate(item.expiryDate)}
+                      <p>{formatDate(item.expiryDate)}</p>
+                      <p
+                        className={`mt-0.5 text-xs font-medium ${item.membership.hintClass}`}
+                      >
+                        {item.membership.hint}
+                      </p>
                     </td>
 
                     <td className="px-4 py-4">
-                      <StatusBadge status={item.status} />
+                      <StatusBadge status={item.membership.statusLabel} />
                     </td>
 
                     <td className="px-4 py-4">
@@ -1320,7 +1454,11 @@ export default function Subscriptions() {
                   ["Billing Cycle", selectedItem.billingCycle],
                   ["Start Date", formatDate(selectedItem.startDate)],
                   ["Expiry Date", formatDate(selectedItem.expiryDate)],
-                  ["Subscription Status", selectedItem.status],
+                  [
+                    "Subscription Status",
+                    selectedItem.membership?.statusLabel || selectedItem.status,
+                  ],
+                  ["Membership", selectedItem.membership?.hint || "—"],
                   ["Payment Status", selectedItem.paymentStatus],
                 ].map(([label, value]) => (
                   <div

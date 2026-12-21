@@ -10,10 +10,10 @@ export default function ProtectedRoute({
   const location = useLocation();
 
   // Wait until authentication state is loaded
-  if (loading) {
+    if (loading) {
     return (
-      <div className="auth-loading">
-        <div className="auth-spinner" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3.5 bg-slate-50 text-[13px] text-slate-500">
+        <div className="size-9 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
         <p>Loading your workspace...</p>
       </div>
     );

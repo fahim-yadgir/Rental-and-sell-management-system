@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Package,
@@ -25,8 +25,10 @@ import {
   CircleHelp,
   ChevronDown,
   Boxes,
+  LogOut,
 } from "lucide-react";
 
+import { useAuth } from "../../context/AuthContext";
 import {
   ownerNavigation,
   superAdminNavigation,
@@ -60,6 +62,15 @@ const iconMap = {
 
 const Sidebar = ({ user, isOpen, onClose }) => {
   const role = user?.role || "owner";
+
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    onClose?.();
+    logout();
+    navigate("/login", { replace: true });
+  };
 
   const navigation =
     role === "super-admin"
@@ -149,6 +160,17 @@ const Sidebar = ({ user, isOpen, onClose }) => {
             </div>
           ))}
         </nav>
+
+        <div className="border-t border-gray-200 p-3">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full cursor-pointer items-center gap-3 rounded-[7px] border-0 bg-transparent px-3 py-[11px] text-[13px] font-medium text-red-600 transition-colors duration-200 hover:bg-red-50"
+          >
+            <LogOut size={19} strokeWidth={1.8} />
+            <span>Log out</span>
+          </button>
+        </div>
 
         <div className="flex flex-col gap-1 border-t border-gray-200 p-4 text-xs text-slate-500">
           <span>RentSell SaaS</span>

@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import {
+  Receipt,
   Plus,
   Download,
   Eye,
+  Trash2,
+  Printer,
+  CheckCircle,
+  AlertCircle,
   ShoppingCart,
-  IndianRupee,
-  Clock,
-  FileText,
-  X,
 } from "lucide-react";
 
 import {
@@ -15,24 +16,28 @@ import {
   btnSecondary,
   formInput,
 } from "../../components/ui/classes";
-
+import Modal from "../../components/ui/Modal";
+import FormGroup from "../../components/ui/FormGroup";
 import {
+  EmptyState,
+  FilterTabs,
+  FormActions,
   PageHeader,
-  SummaryGrid,
-  SummaryCard,
   PanelHeading,
   SearchBox,
-  FilterTabs,
-  TableWrap,
   StatusBadge,
-  FormActions,
+  SummaryCard,
+  SummaryGrid,
+  TableWrap,
+  Toast,
+  TotalBox,
+  footerClass,
+  iconButtonHover,
   pageStack,
   panelClass,
-  toolbarClass,
-  footerClass,
   rowClass,
   tdClass,
-  iconButtonHover,
+  toolbarClass,
 } from "../../components/ui/common";
 
 const initialSales = [
@@ -40,206 +45,289 @@ const initialSales = [
     id: "INV-2026-001",
     customer: "Rahul Sharma",
     phone: "9876543210",
-    date: "2026-12-20",
-    items: 3,
-    total: 12500,
-    paid: 12500,
-    status: "Paid",
+    date: "2026-12-18",
+    items: [
+      { name: "Wireless Microphone", quantity: 2, price: 3500 },
+      { name: "LED Projector", quantity: 1, price: 12500 },
+    ],
+    subtotal: 19500,
+    discount: 500,
+    tax: 3420,
+    total: 22420,
+    paid: 22420,
+    status: "paid",
   },
   {
     id: "INV-2026-002",
-    customer: "Priya Deshmukh",
+    customer: "Priya Patil",
     phone: "9876543211",
-    date: "2026-12-19",
-    items: 2,
-    total: 5400,
-    paid: 2000,
-    status: "Partial",
+    date: "2026-12-17",
+    items: [{ name: "Office Chair", quantity: 3, price: 4500 }],
+    subtotal: 13500,
+    discount: 500,
+    tax: 2340,
+    total: 15340,
+    paid: 8000,
+    status: "partial",
   },
   {
     id: "INV-2026-003",
-    customer: "Amit Enterprises",
+    customer: "Amit Deshmukh",
     phone: "9876543212",
-    date: "2026-12-18",
-    items: 5,
-    total: 28000,
+    date: "2026-12-16",
+    items: [{ name: "Cordless Drill", quantity: 2, price: 6200 }],
+    subtotal: 12400,
+    discount: 0,
+    tax: 2232,
+    total: 14632,
     paid: 0,
-    status: "Pending",
+    status: "pending",
   },
   {
     id: "INV-2026-004",
-    customer: "Rohit Kumar",
-    phone: "9876543213",
-    date: "2026-12-17",
-    items: 1,
-    total: 3500,
-    paid: 3500,
-    status: "Paid",
-  },
-  {
-    id: "INV-2026-005",
     customer: "Creative Events",
     phone: "9876543214",
-    date: "2026-12-16",
-    items: 4,
-    total: 18000,
+    date: "2026-12-15",
+    items: [{ name: "LED Projector", quantity: 1, price: 15250 }],
+    subtotal: 15250,
+    discount: 0,
+    tax: 2745,
+    total: 17995,
     paid: 0,
-    status: "Cancelled",
+    status: "cancelled",
   },
 ];
 
-const filters = ["All", "Paid", "Partial", "Pending", "Cancelled"];
-
-// Maps a sale status to a StatusBadge tone from common.jsx
-const statusTone = {
-  Paid: "green",
-  Partial: "amber",
-  Pending: "red",
-  Cancelled: "slate",
+const emptyItem = {
+  name: "",
+  quantity: 1,
+  price: 0,
 };
 
-const tableHeadings = [
-  "Invoice ID",
-  "Customer",
-  "Date",
-  "Items",
-  "Total Amount",
-  "Paid",
-  "Balance",
-  "Status",
-  "Action",
-];
-
-const money = (amount) => `₹${Number(amount).toLocaleString("en-IN")}`;
-
-const emptySale = () => ({
+const emptyForm = () => ({
   customer: "",
   phone: "",
-  items: 1,
-  total: "",
-  paid: "",
   date: new Date().toISOString().slice(0, 10),
+  items: [{ ...emptyItem }],
+  discount: 0,
+  taxRate: 18,
+  paid: 0,
 });
 
-/* ---------- Local helpers (not in common.jsx) ---------- */
+const currency = (amount) =>
+  `₹${Number(amount || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 
-function Modal({ title, subtitle, onClose, children }) {
-  return (
-    <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900/50 p-5 backdrop-blur-[3px]"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="animate-modal-enter max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-[18px] shadow-[0_15px_50px_rgba(15,23,42,0.16)] min-[481px]:p-6">
-        <div className="mb-[22px] flex items-start justify-between gap-[15px]">
-          <div>
-            <h3 className="text-[19px] font-bold text-slate-800">{title}</h3>
-            <p className="mt-[5px] text-xs text-slate-500">{subtitle}</p>
-          </div>
+const round2 = (value) =>
+  Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
-          <button
-            type="button"
-            className="flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[7px] border-0 bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
-            onClick={onClose}
-          >
-            <X size={19} />
-          </button>
-        </div>
+const formatDate = (date) =>
+  date ? new Date(`${date}T00:00:00`).toLocaleDateString("en-IN") : "—";
 
-        {children}
-      </div>
-    </div>
-  );
-}
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
-function FormGroup({ label, children }) {
-  return (
-    <label className="flex min-w-0 flex-col gap-[7px]">
-      <span className="text-[11px] font-semibold text-slate-700">{label}</span>
-      {children}
-    </label>
-  );
-}
+const statusFor = (total, paid) =>
+  paid >= total ? "paid" : paid > 0 ? "partial" : "pending";
 
-/* ---------- Page ---------- */
+const itemCount = (sale) =>
+  sale.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+
+const statusTone = {
+  paid: "green",
+  partial: "amber",
+  pending: "red",
+  cancelled: "slate",
+};
 
 export default function Sales() {
   const [sales, setSales] = useState(initialSales);
-  const [activeFilter, setActiveFilter] = useState("All");
   const [search, setSearch] = useState("");
-  const [selectedSale, setSelectedSale] = useState(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [filter, setFilter] = useState("all");
 
-  const [newSale, setNewSale] = useState(emptySale);
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
+  const [payAmount, setPayAmount] = useState("");
 
-  const setField = (field) => (event) =>
-    setNewSale((current) => ({ ...current, [field]: event.target.value }));
+  const [form, setForm] = useState(emptyForm);
+  const [toast, setToast] = useState("");
+
+  const selectedSale = sales.find((sale) => sale.id === selectedId) || null;
+
+  const notify = (message) => {
+    setToast(message);
+    setTimeout(() => setToast(""), 2500);
+  };
+
+  /* ---------- create-form totals ---------- */
+
+  const subtotal = round2(
+    form.items.reduce(
+      (sum, item) =>
+        sum + Number(item.quantity || 0) * Number(item.price || 0),
+      0
+    )
+  );
+
+  const discount = Math.min(
+    subtotal,
+    Math.max(0, Number(form.discount || 0))
+  );
+
+  const taxableAmount = Math.max(0, subtotal - discount);
+  const tax = round2((taxableAmount * Number(form.taxRate || 0)) / 100);
+  const total = round2(taxableAmount + tax);
+  const paid = Math.min(total, Math.max(0, Number(form.paid || 0)));
+  const balance = Math.max(0, round2(total - paid));
+
+  /* ---------- list + summary ---------- */
 
   const filteredSales = useMemo(() => {
+    const query = search.toLowerCase();
+
     return sales.filter((sale) => {
-      const matchesFilter =
-        activeFilter === "All" || sale.status === activeFilter;
-
-      const query = search.toLowerCase();
-
       const matchesSearch =
         sale.id.toLowerCase().includes(query) ||
         sale.customer.toLowerCase().includes(query) ||
         sale.phone.includes(query);
 
-      return matchesFilter && matchesSearch;
+      const matchesFilter = filter === "all" || sale.status === filter;
+
+      return matchesSearch && matchesFilter;
     });
-  }, [sales, activeFilter, search]);
+  }, [sales, search, filter]);
 
-  const totalSales = sales
-    .filter((sale) => sale.status !== "Cancelled")
-    .reduce((sum, sale) => sum + sale.total, 0);
+  // Cancelled invoices do not count towards totals.
+  const liveSales = sales.filter((sale) => sale.status !== "cancelled");
 
-  const totalCollected = sales.reduce(
-    (sum, sale) => (sale.status === "Cancelled" ? sum : sum + sale.paid),
-    0
-  );
+  const totalBilled = liveSales.reduce((sum, sale) => sum + sale.total, 0);
+  const totalCollected = liveSales.reduce((sum, sale) => sum + sale.paid, 0);
+  const totalDue = round2(totalBilled - totalCollected);
+  const paidCount = sales.filter((sale) => sale.status === "paid").length;
 
-  const totalPending = totalSales - totalCollected;
+  /* ---------- form items ---------- */
 
-  const paidCount = sales.filter((sale) => sale.status === "Paid").length;
+  const addItem = () => {
+    setForm((previous) => ({
+      ...previous,
+      items: [...previous.items, { ...emptyItem }],
+    }));
+  };
 
-  const handleCreateSale = (event) => {
-    event.preventDefault();
+  const updateItem = (index, field, value) => {
+    setForm((previous) => ({
+      ...previous,
+      items: previous.items.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [field]: value } : item
+      ),
+    }));
+  };
 
-    const total = Number(newSale.total);
-    const paid = Number(newSale.paid || 0);
-
-    if (
-      !newSale.customer.trim() ||
-      !Number.isFinite(total) ||
-      total <= 0 ||
-      !Number.isFinite(paid) ||
-      paid < 0 ||
-      paid > total
-    ) {
+  const removeItem = (index) => {
+    if (form.items.length === 1) {
+      notify("At least one item is required.");
       return;
     }
 
-    const status =
-      paid === 0 ? "Pending" : paid === total ? "Paid" : "Partial";
+    setForm((previous) => ({
+      ...previous,
+      items: previous.items.filter((_, itemIndex) => itemIndex !== index),
+    }));
+  };
 
-    const sale = {
+  const openCreate = () => {
+    setForm(emptyForm());
+    setShowCreate(true);
+  };
+
+  const createSale = (event) => {
+    event.preventDefault();
+
+    if (!form.customer.trim() || !form.phone.trim()) {
+      notify("Customer name and phone are required.");
+      return;
+    }
+
+    if (
+      form.items.some(
+        (item) =>
+          !item.name.trim() ||
+          Number(item.quantity) <= 0 ||
+          Number(item.price) < 0
+      )
+    ) {
+      notify("Please enter valid invoice items.");
+      return;
+    }
+
+    if (!/^[0-9+\-\s()]{7,18}$/.test(form.phone.trim())) {
+      notify("Enter a valid customer phone number.");
+      return;
+    }
+
+    const newSale = {
       id: `INV-${Date.now()}`,
-      customer: newSale.customer.trim(),
-      phone: newSale.phone.trim(),
-      date: newSale.date,
-      items: Math.max(1, Number(newSale.items) || 1),
+      customer: form.customer.trim(),
+      phone: form.phone.trim(),
+      date: form.date,
+      items: form.items.map((item) => ({
+        ...item,
+        name: item.name.trim(),
+        quantity: Number(item.quantity),
+        price: Number(item.price),
+      })),
+      subtotal,
+      discount,
+      tax,
       total,
       paid,
-      status,
+      status: statusFor(total, paid),
     };
 
-    setSales((previous) => [sale, ...previous]);
-    setShowCreateModal(false);
-    setNewSale(emptySale());
+    setSales((previous) => [newSale, ...previous]);
+    setShowCreate(false);
+    notify("Sale created successfully.");
   };
+
+  /* ---------- record a payment on an existing sale ---------- */
+
+  const recordPayment = (event) => {
+    event.preventDefault();
+    if (!selectedSale) return;
+
+    const balanceDue = round2(selectedSale.total - selectedSale.paid);
+    const amount = round2(payAmount);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      notify("Enter a valid payment amount.");
+      return;
+    }
+
+    if (amount > balanceDue) {
+      notify(`Payment cannot be more than the balance due (${currency(balanceDue)}).`);
+      return;
+    }
+
+    setSales((previous) =>
+      previous.map((sale) => {
+        if (sale.id !== selectedSale.id) return sale;
+
+        const newPaid = round2(sale.paid + amount);
+        return { ...sale, paid: newPaid, status: statusFor(sale.total, newPaid) };
+      })
+    );
+
+    setPayAmount("");
+    notify("Payment recorded.");
+  };
+
+  /* ---------- export + print ---------- */
 
   const exportCSV = () => {
     const headers = [
@@ -248,6 +336,9 @@ export default function Sales() {
       "Phone",
       "Date",
       "Items",
+      "Subtotal",
+      "Discount",
+      "Tax",
       "Total",
       "Paid",
       "Balance",
@@ -259,46 +350,188 @@ export default function Sales() {
       sale.customer,
       sale.phone,
       sale.date,
-      sale.items,
+      itemCount(sale),
+      sale.subtotal,
+      sale.discount,
+      sale.tax,
       sale.total,
       sale.paid,
-      sale.total - sale.paid,
+      sale.status === "cancelled" ? 0 : round2(sale.total - sale.paid),
       sale.status,
     ]);
 
     const csv = [headers, ...rows]
       .map((row) =>
-        row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")
+        row
+          .map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`)
+          .join(",")
       )
       .join("\n");
 
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "sales-report.csv";
+    link.download = "sales.csv";
     link.click();
 
     URL.revokeObjectURL(url);
+    notify("Sales report exported.");
   };
+
+  const printInvoice = (sale) => {
+    const printWindow = window.open("", "_blank");
+
+    if (!printWindow) {
+      notify("Please allow pop-ups to print the invoice.");
+      return;
+    }
+
+    const itemRows = sale.items
+      .map(
+        (item) => `
+          <tr>
+            <td>${escapeHtml(item.name)}</td>
+            <td>${item.quantity}</td>
+            <td>${currency(item.price)}</td>
+            <td>${currency(item.quantity * item.price)}</td>
+          </tr>
+        `
+      )
+      .join("");
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>${escapeHtml(sale.id)}</title>
+          <style>
+            body {
+              font-family: Arial, sans-serif;
+              padding: 35px;
+              color: #26292e;
+            }
+            h1 { margin-bottom: 5px; }
+            .muted { color: #777; }
+            .details {
+              display: flex;
+              justify-content: space-between;
+              margin: 30px 0;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-top: 25px;
+            }
+            th, td {
+              padding: 12px;
+              border-bottom: 1px solid #ddd;
+              text-align: left;
+            }
+            th { background: #f3f2ee; }
+            .totals {
+              width: 320px;
+              margin: 25px 0 0 auto;
+            }
+            .totals div {
+              display: flex;
+              justify-content: space-between;
+              padding: 7px 0;
+            }
+            .grand {
+              font-weight: bold;
+              border-top: 2px solid #26292e;
+            }
+            @media print {
+              button { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>SALES INVOICE</h1>
+          <p class="muted">Invoice: ${escapeHtml(sale.id)}</p>
+
+          <div class="details">
+            <div>
+              <strong>Bill To</strong>
+              <p>${escapeHtml(sale.customer)}</p>
+              <p>${escapeHtml(sale.phone)}</p>
+            </div>
+            <div>
+              <strong>Invoice Date</strong>
+              <p>${formatDate(sale.date)}</p>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Quantity</th>
+                <th>Price</th>
+                <th>Amount</th>
+              </tr>
+            </thead>
+            <tbody>${itemRows}</tbody>
+          </table>
+
+          <div class="totals">
+            <div><span>Subtotal</span><strong>${currency(sale.subtotal)}</strong></div>
+            <div><span>Discount</span><strong>${currency(sale.discount)}</strong></div>
+            <div><span>Tax</span><strong>${currency(sale.tax)}</strong></div>
+            <div class="grand"><span>Total</span><strong>${currency(sale.total)}</strong></div>
+            <div><span>Paid</span><strong>${currency(sale.paid)}</strong></div>
+            <div><span>Balance</span><strong>${currency(round2(sale.total - sale.paid))}</strong></div>
+          </div>
+
+          <p style="margin-top:45px;text-align:center">
+            Thank you for your business!
+          </p>
+
+          <script>
+            window.onload = () => window.print();
+          </script>
+        </body>
+      </html>
+    `);
+
+    printWindow.document.close();
+  };
+
+  const setField = (field) => (event) =>
+    setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  const closeDetails = () => {
+    setSelectedId(null);
+    setPayAmount("");
+  };
+
+  const selectedBalance = selectedSale
+    ? round2(selectedSale.total - selectedSale.paid)
+    : 0;
+
+  const canCollect =
+    selectedSale && selectedSale.status !== "cancelled" && selectedBalance > 0;
 
   return (
     <div className={pageStack}>
+      <Toast message={toast} />
+
       {/* HEADER */}
 
       <PageHeader
-        title="Sales Management"
-        subtitle="Manage your sales, invoices and customer payments."
+        title="Sales"
+        subtitle="Create invoices, track payments and print bills."
       >
-        <button
-          type="button"
-          className={btnPrimary}
-          onClick={() => setShowCreateModal(true)}
-        >
-          <Plus size={17} />
-          Create New Sale
+        <button className={btnSecondary} onClick={exportCSV}>
+          <Download size={16} />
+          Export CSV
+        </button>
+
+        <button className={btnPrimary} onClick={openCreate}>
+          <Plus size={16} />
+          Create Sale
         </button>
       </PageHeader>
 
@@ -309,29 +542,29 @@ export default function Sales() {
           icon={ShoppingCart}
           tone="blue"
           label="Total Sales"
-          value={money(totalSales)}
-          hint={`${sales.length} transactions`}
+          value={currency(totalBilled)}
+          hint={`${liveSales.length} active invoices`}
         />
         <SummaryCard
-          icon={IndianRupee}
+          icon={CheckCircle}
           tone="green"
           label="Amount Collected"
-          value={money(totalCollected)}
-          hint={`${paidCount} fully paid invoices`}
+          value={currency(totalCollected)}
+          hint={`${paidCount} fully paid`}
         />
         <SummaryCard
-          icon={Clock}
+          icon={AlertCircle}
           tone="red"
-          label="Pending Amount"
-          value={money(totalPending)}
-          hint="Outstanding balance"
+          label="Outstanding"
+          value={currency(totalDue)}
+          hint="Balance still to collect"
         />
         <SummaryCard
-          icon={FileText}
+          icon={Receipt}
           tone="blue"
           label="Total Invoices"
           value={sales.length}
-          hint="Including cancelled invoices"
+          hint="Including cancelled"
         />
       </SummaryGrid>
 
@@ -340,227 +573,412 @@ export default function Sales() {
       <section className={panelClass}>
         <PanelHeading
           title="All Sales"
-          subtitle="View and manage your sales transactions."
-        >
-          <button
-            type="button"
-            className={`${btnSecondary} w-full min-[701px]:w-auto`}
-            onClick={exportCSV}
-          >
-            <Download size={16} />
-            Export CSV
-          </button>
-        </PanelHeading>
-
-        {/* FILTERS */}
+          subtitle="Invoices, payments and balances in one place."
+        />
 
         <div className={toolbarClass}>
           <SearchBox
             value={search}
             onChange={setSearch}
-            placeholder="Search invoice or customer..."
-            width={270}
+            placeholder="Search invoice, customer or phone..."
+            width={300}
           />
 
           <FilterTabs
-            items={filters}
-            value={activeFilter}
-            onChange={setActiveFilter}
+            items={[
+              { label: "All", value: "all" },
+              { label: "Paid", value: "paid" },
+              { label: "Partial", value: "partial" },
+              { label: "Pending", value: "pending" },
+              { label: "Cancelled", value: "cancelled" },
+            ]}
+            value={filter}
+            onChange={setFilter}
           />
         </div>
 
-        {/* TABLE */}
-
-        <TableWrap minWidth={950} headings={tableHeadings}>
-          {filteredSales.length > 0 ? (
-            filteredSales.map((sale) => (
-              <tr key={sale.id} className={rowClass}>
-                <td className={`${tdClass} font-semibold text-blue-600`}>
-                  {sale.id}
-                </td>
-
-                <td className={`${tdClass} font-semibold text-slate-800`}>
-                  {sale.customer}
-                </td>
-
-                <td className={`${tdClass} text-slate-600`}>
-                  {new Date(`${sale.date}T00:00:00`).toLocaleDateString(
-                    "en-IN"
-                  )}
-                </td>
-
-                <td className={`${tdClass} text-slate-600`}>{sale.items}</td>
-
-                <td className={`${tdClass} font-bold text-slate-800`}>
-                  {money(sale.total)}
-                </td>
-
-                <td className={`${tdClass} text-slate-600`}>
-                  {money(sale.paid)}
-                </td>
-
-                <td className={`${tdClass} font-semibold text-red-600`}>
-                  {money(sale.total - sale.paid)}
-                </td>
-
-                <td className={`${tdClass} text-slate-600`}>
-                  <StatusBadge tone={statusTone[sale.status] || "slate"}>
-                    {sale.status}
-                  </StatusBadge>
-                </td>
-
-                <td className={`${tdClass} text-slate-600`}>
+        <TableWrap
+          minWidth={980}
+          headings={[
+            "Invoice",
+            "Customer",
+            "Date",
+            "Items",
+            "Total",
+            "Paid",
+            "Balance",
+            "Status",
+            "Actions",
+          ]}
+        >
+          {filteredSales.map((sale) => (
+            <tr key={sale.id} className={rowClass}>
+              <td className={`${tdClass} font-bold text-blue-600`}>
+                {sale.id}
+              </td>
+              <td className={`${tdClass} font-semibold text-slate-800`}>
+                {sale.customer}
+              </td>
+              <td className={`${tdClass} text-slate-600`}>
+                {formatDate(sale.date)}
+              </td>
+              <td className={`${tdClass} text-slate-600`}>{itemCount(sale)}</td>
+              <td className={`${tdClass} font-bold text-slate-800`}>
+                {currency(sale.total)}
+              </td>
+              <td className={`${tdClass} font-semibold text-green-600`}>
+                {currency(sale.paid)}
+              </td>
+              <td className={`${tdClass} font-semibold text-red-600`}>
+                {sale.status === "cancelled"
+                  ? "—"
+                  : currency(round2(sale.total - sale.paid))}
+              </td>
+              <td className={tdClass}>
+                <StatusBadge tone={statusTone[sale.status] || "slate"}>
+                  <span className="capitalize">{sale.status}</span>
+                </StatusBadge>
+              </td>
+              <td className={tdClass}>
+                <div className="flex items-center gap-1.5">
                   <button
-                    type="button"
-                    className={iconButtonHover}
-                    title="View sale"
-                    onClick={() => setSelectedSale(sale)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-blue-50 px-3 text-[11px] font-semibold text-blue-600 transition duration-200 hover:bg-blue-600 hover:text-white"
+                    onClick={() => {
+                      setSelectedId(sale.id);
+                      setPayAmount("");
+                    }}
                   >
-                    <Eye size={16} />
+                    <Eye size={15} />
+                    View
                   </button>
-                </td>
-              </tr>
-            ))
-          ) : (
-            <tr>
-              <td
-                colSpan={tableHeadings.length}
-                className="px-[15px] py-10 text-center text-xs text-slate-400"
-              >
-                No sales transactions found.
+
+                  <button
+                    className={iconButtonHover}
+                    title="Print invoice"
+                    onClick={() => printInvoice(sale)}
+                  >
+                    <Printer size={16} />
+                  </button>
+                </div>
               </td>
             </tr>
-          )}
+          ))}
         </TableWrap>
 
+        {filteredSales.length === 0 && (
+          <EmptyState
+            icon={Receipt}
+            title="No sales found"
+            text="Try changing your search or filter."
+          />
+        )}
+
         <div className={footerClass}>
-          Showing {filteredSales.length} of {sales.length} transactions
+          Showing {filteredSales.length} of {sales.length} sales
         </div>
       </section>
 
-      {/* VIEW SALE MODAL */}
-
-      {selectedSale && (
-        <Modal
-          title="Sale Details"
-          subtitle={selectedSale.id}
-          onClose={() => setSelectedSale(null)}
-        >
-          <div className="grid grid-cols-1 gap-x-5 border-t border-slate-200 min-[481px]:grid-cols-2">
-            {[
-              ["Customer", selectedSale.customer],
-              ["Phone", selectedSale.phone || "Not provided"],
-              ["Date", selectedSale.date],
-              ["Number of items", selectedSale.items],
-              ["Total amount", money(selectedSale.total)],
-              ["Amount paid", money(selectedSale.paid)],
-              ["Balance", money(selectedSale.total - selectedSale.paid)],
-              ["Payment status", selectedSale.status],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className="flex flex-col gap-1.5 border-b border-slate-200 py-[13px]"
-              >
-                <span className="text-[11px] text-slate-500">{label}</span>
-                <strong className="text-[13px] font-semibold [overflow-wrap:anywhere] text-slate-800">
-                  {value}
-                </strong>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            className={`${btnPrimary} mt-5 w-full`}
-            onClick={() => setSelectedSale(null)}
-          >
-            Close Details
-          </button>
-        </Modal>
-      )}
-
       {/* CREATE SALE MODAL */}
 
-      {showCreateModal && (
+      {showCreate && (
         <Modal
-          title="Create New Sale"
-          subtitle="Enter basic sales transaction details."
-          onClose={() => setShowCreateModal(false)}
+          title="Create Sale"
+          subtitle="Enter customer, product and payment information."
+          size="lg"
+          closeOnBackdrop={false}
+          onClose={() => setShowCreate(false)}
         >
           <form
             className="grid grid-cols-1 gap-4 min-[481px]:grid-cols-2"
-            onSubmit={handleCreateSale}
+            onSubmit={createSale}
           >
             <FormGroup label="Customer Name *">
               <input
                 required
-                value={newSale.customer}
+                value={form.customer}
                 onChange={setField("customer")}
                 placeholder="Enter customer name"
                 className={formInput}
               />
             </FormGroup>
 
-            <FormGroup label="Phone Number">
+            <FormGroup label="Phone Number *">
               <input
-                value={newSale.phone}
+                required
+                value={form.phone}
                 onChange={setField("phone")}
                 placeholder="Enter phone number"
                 className={formInput}
               />
             </FormGroup>
 
-            <FormGroup label="Invoice Date *">
+            <FormGroup label="Invoice Date">
               <input
                 required
                 type="date"
-                value={newSale.date}
+                value={form.date}
                 onChange={setField("date")}
                 className={formInput}
               />
             </FormGroup>
 
-            <FormGroup label="Number of Items *">
-              <input
-                required
-                type="number"
-                min="1"
-                value={newSale.items}
-                onChange={setField("items")}
-                className={formInput}
-              />
-            </FormGroup>
+            {/* ITEMS */}
 
-            <FormGroup label="Total Amount (₹) *">
-              <input
-                required
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={newSale.total}
-                onChange={setField("total")}
-                placeholder="Enter total amount"
-                className={formInput}
-              />
-            </FormGroup>
+            <div className="col-span-full mt-1 flex items-center justify-between">
+              <h3 className="text-[13px] font-semibold text-slate-800">
+                Items
+              </h3>
 
-            <FormGroup label="Amount Paid (₹)">
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={newSale.paid}
-                onChange={setField("paid")}
-                placeholder="Enter amount received"
-                className={formInput}
-              />
-            </FormGroup>
+              <button
+                type="button"
+                className={`${btnSecondary} min-h-8 px-3`}
+                onClick={addItem}
+              >
+                <Plus size={14} />
+                Add Item
+              </button>
+            </div>
+
+            <div className="col-span-full flex flex-col gap-3">
+              {form.items.map((item, index) => (
+                <div
+                  key={index}
+                  className="grid grid-cols-2 items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 min-[701px]:grid-cols-[2fr_80px_110px_110px_36px]"
+                >
+                  <div className="col-span-2 min-[701px]:col-span-1">
+                    <FormGroup label="Product / Description">
+                      <input
+                        required
+                        value={item.name}
+                        onChange={(event) =>
+                          updateItem(index, "name", event.target.value)
+                        }
+                        placeholder="Product name"
+                        className={formInput}
+                      />
+                    </FormGroup>
+                  </div>
+
+                  <FormGroup label="Qty">
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      value={item.quantity}
+                      onChange={(event) =>
+                        updateItem(index, "quantity", event.target.value)
+                      }
+                      className={formInput}
+                    />
+                  </FormGroup>
+
+                  <FormGroup label="Unit Price">
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={item.price}
+                      onChange={(event) =>
+                        updateItem(index, "price", event.target.value)
+                      }
+                      className={formInput}
+                    />
+                  </FormGroup>
+
+                  <div className="flex flex-col gap-[7px]">
+                    <span className="text-[11px] font-semibold text-slate-700">
+                      Amount
+                    </span>
+                    <strong className="flex h-10 items-center text-[13px] font-bold text-slate-800">
+                      {currency(
+                        Number(item.quantity || 0) * Number(item.price || 0)
+                      )}
+                    </strong>
+                  </div>
+
+                  <button
+                    type="button"
+                    title="Remove item"
+                    className="flex size-9 cursor-pointer items-center justify-center justify-self-end rounded-md border-0 bg-red-50 text-red-600 transition duration-200 hover:bg-red-600 hover:text-white"
+                    onClick={() => removeItem(index)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* CALCULATION */}
+
+            <div className="col-span-full grid grid-cols-1 gap-4 min-[701px]:grid-cols-3">
+              <FormGroup label="Discount (₹)">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.discount}
+                  onChange={setField("discount")}
+                  className={formInput}
+                />
+              </FormGroup>
+
+              <FormGroup label="Tax Rate (%)">
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={form.taxRate}
+                  onChange={setField("taxRate")}
+                  className={formInput}
+                />
+              </FormGroup>
+
+              <FormGroup label="Amount Paid (₹)">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.paid}
+                  onChange={setField("paid")}
+                  className={formInput}
+                />
+              </FormGroup>
+            </div>
+
+            <TotalBox
+              rows={[
+                ["Subtotal", currency(subtotal)],
+                ["Discount", `- ${currency(discount)}`],
+                ["Tax", currency(tax)],
+                ["Grand Total", currency(total), { strong: true }],
+                ["Balance Due", currency(balance), { tone: "red" }],
+              ]}
+            />
 
             <FormActions
-              onCancel={() => setShowCreateModal(false)}
+              onCancel={() => setShowCreate(false)}
               submitLabel="Create Sale"
             />
           </form>
+        </Modal>
+      )}
+
+      {/* SALE DETAILS MODAL */}
+
+      {selectedSale && (
+        <Modal
+          title="Sale Details"
+          subtitle={selectedSale.id}
+          size="lg"
+          onClose={closeDetails}
+        >
+          <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 min-[481px]:grid-cols-4">
+            {[
+              ["Customer", selectedSale.customer],
+              ["Phone", selectedSale.phone],
+              ["Invoice Date", formatDate(selectedSale.date)],
+              ["Status", <span className="capitalize">{selectedSale.status}</span>],
+            ].map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-1.5">
+                <span className="text-[11px] text-slate-500">{label}</span>
+                <strong className="text-[13px] font-semibold text-slate-800">
+                  {value}
+                </strong>
+              </div>
+            ))}
+          </div>
+
+          <div className="mb-4">
+            <h3 className="mb-2 text-[13px] font-semibold text-slate-800">
+              Items
+            </h3>
+
+            <div className="rounded-lg border border-slate-200">
+              {selectedSale.items.map((item, index) => (
+                <div
+                  key={index}
+                  className="flex items-center justify-between gap-4 border-b border-slate-100 px-4 py-3 last:border-b-0"
+                >
+                  <div className="flex flex-col gap-1">
+                    <strong className="text-[13px] font-semibold text-slate-800">
+                      {item.name}
+                    </strong>
+                    <span className="text-[11px] text-slate-500">
+                      {item.quantity} × {currency(item.price)}
+                    </span>
+                  </div>
+
+                  <strong className="text-[13px] font-bold text-slate-800">
+                    {currency(item.quantity * item.price)}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid">
+            <TotalBox
+              rows={[
+                ["Subtotal", currency(selectedSale.subtotal)],
+                ["Discount", `- ${currency(selectedSale.discount)}`],
+                ["Tax", currency(selectedSale.tax)],
+                ["Total", currency(selectedSale.total), { strong: true }],
+                ["Paid", currency(selectedSale.paid)],
+                [
+                  "Balance Due",
+                  selectedSale.status === "cancelled"
+                    ? "—"
+                    : currency(selectedBalance),
+                  { tone: "red" },
+                ],
+              ]}
+            />
+          </div>
+
+          {canCollect && (
+            <form
+              onSubmit={recordPayment}
+              className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
+            >
+              <div className="min-w-0 flex-1">
+                <FormGroup label="Record a payment (₹)">
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    max={selectedBalance}
+                    value={payAmount}
+                    onChange={(event) => setPayAmount(event.target.value)}
+                    placeholder={`Up to ${currency(selectedBalance)}`}
+                    className={formInput}
+                  />
+                </FormGroup>
+              </div>
+
+              <button
+                type="submit"
+                className={`${btnPrimary} h-10 w-full min-[481px]:w-auto`}
+              >
+                Record Payment
+              </button>
+            </form>
+          )}
+
+          <div className="mt-5 flex flex-col-reverse gap-2.5 min-[481px]:flex-row min-[481px]:justify-end">
+            <button
+              className={`${btnSecondary} w-full min-[481px]:w-auto`}
+              onClick={closeDetails}
+            >
+              Close
+            </button>
+
+            <button
+              className={`${btnPrimary} w-full min-[481px]:w-auto`}
+              onClick={() => printInvoice(selectedSale)}
+            >
+              <Printer size={16} />
+              Print Invoice
+            </button>
+          </div>
         </Modal>
       )}
     </div>
