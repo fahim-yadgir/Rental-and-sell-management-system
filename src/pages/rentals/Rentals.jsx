@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
@@ -387,9 +388,9 @@ export default function Rentals() {
   };
 
   // Money paid on a cancelled rental is recorded as refunded
-  const cancelRental = (rental) => {
+  const cancelRental = async (rental) => {
     const refund = rental.paid > 0 ? ` A refund of ₹${rental.paid} will be recorded.` : "";
-    if (!window.confirm(`Cancel ${rental.id}?${refund}`)) return;
+    if (!await askConfirm(`Cancel ${rental.id}?${refund}`)) return;
     setRentals((previous) =>
       previous.map((r) =>
         r.id === rental.id ? { ...r, cancelled: true, returned: true, returnedOn: today } : r
@@ -406,15 +407,15 @@ export default function Rentals() {
     return true;
   };
 
-  const deleteRental = (rental) => {
-    if (!window.confirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
+  const deleteRental = async (rental) => {
+    if (!await askConfirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
     setPayments((previous) => previous.filter((x) => x.reference !== rental.id));
     setRentals((previous) => previous.filter((r) => r.id !== rental.id));
     setSelectedId(null);
     return true;
   };
 
-  const createRental = (event) => {
+  const createRental = async (event) => {
     event.preventDefault();
 
     if (!form.customer.trim() || !form.phone.trim()) {
@@ -495,6 +496,8 @@ export default function Rentals() {
         deposit,
         total,
       };
+      if (!(await askConfirm(`Save changes to ${updated.id}?`))) return;
+
       setRentals((previous) => previous.map((r) => (r.id === updated.id ? updated : r)));
       setPayments((previous) =>
         previous.map((x) => (x.reference === updated.id ? { ...x, party: updated.customer } : x))
@@ -537,6 +540,8 @@ export default function Rentals() {
       returned: false,
     };
 
+    if (!(await askConfirm(`Create rental for ${rental.customer}, total ₹${rental.total}?`))) return;
+
     setRentals((previous) => [rental, ...previous]);
     addCustomer(rental.customer, rental.phone);
     const firstPayment = { party: rental.customer, reference: rental.id, transactionType: "Rental", date: rental.date };
@@ -553,7 +558,7 @@ export default function Rentals() {
 
   /* ---------- payments and returns ---------- */
 
-  const recordPayment = (event) => {
+  const recordPayment = async (event) => {
     event.preventDefault();
     if (!selected) return;
 
@@ -574,6 +579,8 @@ export default function Rentals() {
       notify("Cash amount must be more than 0 and less than the amount being paid.");
       return;
     }
+
+    if (!(await askConfirm(`Record payment of ₹${amount}?`))) return;
 
     setRentals((previous) =>
       previous.map((rental) =>
@@ -1392,7 +1399,7 @@ export default function Rentals() {
                 <button
                   type="button"
                   className={`${btnSecondary} w-full min-[481px]:w-auto`}
-                  onClick={() => cancelRental(editing) && setShowCreate(false)}
+                  onClick={async () => { if (await cancelRental(editing)) setShowCreate(false); }}
                 >
                   <CancelIcon size={15} />
                   Cancel Rental
@@ -1400,7 +1407,7 @@ export default function Rentals() {
                 <button
                   type="button"
                   className={`${btnSecondary} w-full text-red-600 min-[481px]:w-auto`}
-                  onClick={() => deleteRental(editing) && setShowCreate(false)}
+                  onClick={async () => { if (await deleteRental(editing)) setShowCreate(false); }}
                 >
                   <DeleteIcon size={15} />
                   Delete

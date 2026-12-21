@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
@@ -113,7 +114,7 @@ export default function Staff() {
     setForm(emptyForm);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!form.name.trim() || !form.email.trim() || !form.phone.trim()) {
@@ -143,6 +144,8 @@ export default function Staff() {
     }
 
     if (editingStaff) {
+      if (!(await askConfirm("Save changes to this staff member?"))) return;
+
       setStaff((previous) =>
         previous.map((member) =>
           member.id === editingStaff.id
@@ -164,6 +167,8 @@ export default function Staff() {
         return;
       }
 
+      if (!(await askConfirm("Add this staff member?"))) return;
+
       const newMember = {
         id: Date.now(),
         name: form.name.trim(),
@@ -183,9 +188,11 @@ export default function Staff() {
     closeModal();
   };
 
-  const toggleStatus = (member) => {
+  const toggleStatus = async (member) => {
     const newStatus =
       member.status === "Active" ? "Inactive" : "Active";
+
+    if (!(await askConfirm(`Change ${member.name} to ${newStatus}?`))) return;
 
     setStaff((previous) =>
       previous.map((item) =>
@@ -200,8 +207,8 @@ export default function Staff() {
     );
   };
 
-  const deleteStaff = (member) => {
-    const confirmed = window.confirm(
+  const deleteStaff = async (member) => {
+    const confirmed = await askConfirm(
       `Are you sure you want to remove ${member.name}?`
     );
 

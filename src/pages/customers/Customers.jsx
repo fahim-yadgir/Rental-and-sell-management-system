@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
@@ -179,7 +180,7 @@ export default function Customers() {
     setForm(emptyForm);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (!form.name.trim() || !form.phone.trim()) {
@@ -191,6 +192,8 @@ export default function Customers() {
       showToast("Enter a valid phone number.");
       return;
     }
+
+    if (!(await askConfirm(editingCustomer ? "Save changes to this customer?" : "Add this customer?"))) return;
 
     if (editingCustomer) {
       setCustomers((previous) =>
@@ -221,8 +224,8 @@ export default function Customers() {
     closeForm();
   };
 
-  const deleteCustomer = (customer) => {
-    const confirmed = window.confirm(`Delete customer ${customer.name}?`);
+  const deleteCustomer = async (customer) => {
+    const confirmed = await askConfirm(`Delete customer ${customer.name}?`);
 
     if (!confirmed) return;
 

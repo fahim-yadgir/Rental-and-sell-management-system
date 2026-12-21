@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { receiptMessage } from "../../data/messages";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
@@ -192,7 +193,7 @@ export default function Payments() {
     setShowForm(true);
   };
 
-  const savePayment = (event) => {
+  const savePayment = async (event) => {
     event.preventDefault();
 
     if (!form.party.trim() || Number(form.amount) <= 0) {
@@ -207,6 +208,8 @@ export default function Payments() {
       reference: form.reference.trim(),
       notes: form.notes.trim(),
     };
+
+    if (!(await askConfirm(editingPayment ? "Save changes to this payment?" : "Add this payment?"))) return;
 
     if (editingPayment) {
       setPayments((previous) =>
@@ -235,8 +238,8 @@ export default function Payments() {
     setEditingPayment(null);
   };
 
-  const deletePayment = (payment) => {
-    const confirmed = window.confirm(
+  const deletePayment = async (payment) => {
+    const confirmed = await askConfirm(
       `Delete payment ${payment.id}?`
     );
 

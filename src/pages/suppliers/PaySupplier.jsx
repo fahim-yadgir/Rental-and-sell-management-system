@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import { useState } from "react";
 import { supplierPaymentMessage } from "../../data/messages";
 import Modal from "../../components/ui/Modal";
@@ -20,9 +21,11 @@ export default function PaySupplier({ supplier, setSuppliers, onClose, onPaid })
   const value = round2(amount);
   const valid = value > 0 && value <= round2(supplier.outstanding);
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     if (!valid) return;
+
+    if (!(await askConfirm(`Pay ₹${value} to ${supplier.name}?`))) return;
 
     const payment = { party: supplier.name, transactionType: "Purchase", type: "Supplier Payment", method };
     let left = value;

@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
@@ -187,7 +188,7 @@ export default function Expenses() {
     setEditingExpense(null);
   };
 
-  const saveExpense = (event) => {
+  const saveExpense = async (event) => {
     event.preventDefault();
 
     if (!form.title.trim() || Number(form.amount) <= 0) {
@@ -209,6 +210,8 @@ export default function Expenses() {
       reference: form.reference.trim(),
       notes: form.notes.trim(),
     };
+
+    if (!(await askConfirm(editingExpense ? "Save changes to this expense?" : "Add this expense?"))) return;
 
     if (editingExpense) {
       setExpenses((previous) =>
@@ -234,8 +237,8 @@ export default function Expenses() {
     closeForm();
   };
 
-  const deleteExpense = (expense) => {
-    const confirmed = window.confirm(
+  const deleteExpense = async (expense) => {
+    const confirmed = await askConfirm(
       `Are you sure you want to delete "${expense.title}"?`
     );
 

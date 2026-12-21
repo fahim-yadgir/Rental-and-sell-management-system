@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { purchaseMessage } from "../../data/messages";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
@@ -143,7 +144,7 @@ export default function Purchases() {
     setPayAmount("");
   };
 
-  const recordPayment = (event) => {
+  const recordPayment = async (event) => {
     event.preventDefault();
     const amount = Number(payAmount);
     const balance = selectedPurchase.total - selectedPurchase.paid;
@@ -155,6 +156,8 @@ export default function Purchases() {
       paid,
       status: paid >= selectedPurchase.total - 0.005 ? "Paid" : "Partial",
     };
+
+    if (!(await askConfirm(`Record payment of ₹${amount}?`))) return;
 
     setPurchases((previous) => previous.map((p) => (p.id === updated.id ? updated : p)));
     addPayment({
@@ -173,7 +176,7 @@ export default function Purchases() {
   const [rentals] = useStored("rentals", initialRentals);
 
   // For a purchase entered by mistake: takes the stock and payments back out
-  const removePurchase = () => {
+  const removePurchase = async () => {
     const purchase = selectedPurchase;
     const today = new Date().toLocaleDateString("en-CA");
     const bought = (id) =>
@@ -188,7 +191,7 @@ export default function Purchases() {
       window.alert(`Cannot remove: some ${short.name} from this purchase is already sold or rented.`);
       return;
     }
-    if (!window.confirm(`Remove ${purchase.id}? Its stock and payment entries will be removed.`)) return;
+    if (!await askConfirm(`Remove ${purchase.id}? Its stock and payment entries will be removed.`)) return;
 
     setProducts((previous) => previous.map((p) => ({ ...p, quantity: p.quantity - bought(p.id) })));
     setPayments((previous) => previous.filter((payment) => payment.reference !== purchase.id));
@@ -238,7 +241,7 @@ export default function Purchases() {
       Number(newPurchase.discount || 0)
   );
 
-  const handleCreatePurchase = (event) => {
+  const handleCreatePurchase = async (event) => {
     event.preventDefault();
 
     const subtotal = linesTotal;
@@ -292,6 +295,8 @@ export default function Purchases() {
       paid,
       status,
     };
+
+    if (!(await askConfirm(`Save purchase from ${purchase.supplier}, total ₹${purchase.total}?`))) return;
 
     setPurchases((previous) => [purchase, ...previous]);
     setShare(purchaseMessage(purchase));

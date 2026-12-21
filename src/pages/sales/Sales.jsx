@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { saleMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
@@ -145,8 +146,8 @@ export default function Sales() {
     selectedSale.status !== "cancelled" &&
     selectedSale.items.every((item) => item.productId);
 
-  const deleteSale = (sale) => {
-    if (!window.confirm(`Delete ${sale.id}? Its payment entries are removed too. This cannot be undone.`)) return;
+  const deleteSale = async (sale) => {
+    if (!await askConfirm(`Delete ${sale.id}? Its payment entries are removed too. This cannot be undone.`)) return;
     if (sale.status !== "cancelled") {
       setProducts((previous) =>
         previous.map((p) => ({ ...p, quantity: p.quantity + unitsOn(sale, p.id) }))
@@ -158,9 +159,9 @@ export default function Sales() {
     return true;
   };
 
-  const cancelSale = (sale) => {
+  const cancelSale = async (sale) => {
     const refund = sale.paid > 0 ? ` Record a refund of ₹${sale.paid} to ${sale.customer}.` : "";
-    if (!window.confirm(`Cancel ${sale.id}? Stock will be returned.${refund}`)) return;
+    if (!await askConfirm(`Cancel ${sale.id}? Stock will be returned.${refund}`)) return;
 
     setSales((previous) =>
       previous.map((s) => (s.id === sale.id ? { ...s, status: "cancelled" } : s))
@@ -315,7 +316,7 @@ export default function Sales() {
     setShowCreate(true);
   };
 
-  const createSale = (event) => {
+  const createSale = async (event) => {
     event.preventDefault();
 
     if (!form.customer.trim() || !form.phone.trim()) {
@@ -375,6 +376,8 @@ export default function Sales() {
         total,
         status: statusFor(total, editing.paid),
       };
+      if (!(await askConfirm(`Save changes to ${updated.id}?`))) return;
+
       setSales((previous) => previous.map((s) => (s.id === updated.id ? updated : s)));
       setProducts((previous) =>
         previous.map((p) => ({
@@ -424,6 +427,8 @@ export default function Sales() {
       status: statusFor(total, paid),
     };
 
+    if (!(await askConfirm(`Create sale ${newSale.id} for ₹${newSale.total}?`))) return;
+
     setSales((previous) => [newSale, ...previous]);
     addCustomer(newSale.customer, newSale.phone);
     setSettings((previous) => ({
@@ -447,7 +452,7 @@ export default function Sales() {
 
   /* ---------- record a payment on an existing sale ---------- */
 
-  const recordPayment = (event) => {
+  const recordPayment = async (event) => {
     event.preventDefault();
     if (!selectedSale) return;
 
@@ -469,6 +474,8 @@ export default function Sales() {
       notify("Cash amount must be more than 0 and less than the amount being paid.");
       return;
     }
+
+    if (!(await askConfirm(`Record payment of ₹${amount}?`))) return;
 
     setSales((previous) =>
       previous.map((sale) => {
@@ -1090,7 +1097,7 @@ export default function Sales() {
                 <button
                   type="button"
                   className={`${btnSecondary} w-full min-[481px]:w-auto`}
-                  onClick={() => cancelSale(editing) && setShowCreate(false)}
+                  onClick={async () => { if (await cancelSale(editing)) setShowCreate(false); }}
                 >
                   <CancelIcon size={15} />
                   Cancel Sale
@@ -1098,7 +1105,7 @@ export default function Sales() {
                 <button
                   type="button"
                   className={`${btnSecondary} w-full text-red-600 min-[481px]:w-auto`}
-                  onClick={() => deleteSale(editing) && setShowCreate(false)}
+                  onClick={async () => { if (await deleteSale(editing)) setShowCreate(false); }}
                 >
                   <DeleteIcon size={15} />
                   Delete

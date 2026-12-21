@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import { useState } from "react";
 import {
   Store,
@@ -44,8 +45,8 @@ const sections = [
 export default function Settings() {
   const clearSampleData = useClearSampleData();
 
-  const handleClearSamples = () => {
-    const ok = window.confirm(
+  const handleClearSamples = async () => {
+    const ok = await askConfirm(
       "Remove all sample records, including any you have edited? Records you added are kept. This cannot be undone."
     );
     if (!ok) return;
@@ -71,8 +72,9 @@ export default function Settings() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
+    if (!(await askConfirm("Save these settings?"))) return;
 
     showToast("Settings saved.");
   };

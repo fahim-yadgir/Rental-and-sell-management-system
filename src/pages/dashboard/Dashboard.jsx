@@ -14,6 +14,9 @@ import {
 
 import { useNavigate } from "react-router-dom";
 import { useStored } from "../../data/store";
+import { useAuth } from "../../context/AuthContext";
+import { rentalMessage } from "../../data/messages";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { initialProducts, initialCustomers, initialSales, initialRentals, initialPayments } from "../../data/sampleData";
 import { rentedUnits } from "../../data/shop";
 
@@ -251,7 +254,7 @@ function RevenueChart({ revenueData }) {
   );
 }
 
-export default function Dashboard() {
+function OwnerDashboard() {
   const navigate = useNavigate();
   const [period, setPeriod] = useState("today");
   const [custom, setCustom] = useState(() => periodRange("month"));
@@ -626,4 +629,90 @@ export default function Dashboard() {
 
     </div>
   );
+}
+
+/* ---------- Staff dashboard: returns only, no business totals ---------- */
+
+function StaffDashboard() {
+  const navigate = useNavigate();
+  const [rentals] = useStored("rentals", initialRentals);
+
+  const today = new Date().toLocaleDateString("en-CA");
+  const daysLeft = (r) => Math.round((new Date(r.returnDate) - new Date(today)) / 86400000);
+  const out = rentals
+    .filter((r) => !r.returned && r.startDate <= today)
+    .sort((a, b) => a.returnDate.localeCompare(b.returnDate));
+
+  const groups = [
+    { title: "Overdue", list: out.filter((r) => daysLeft(r) < 0), color: "text-red-600" },
+    { title: "Due today", list: out.filter((r) => daysLeft(r) === 0), color: "text-orange-600" },
+    { title: "Due in the next 3 days", list: out.filter((r) => daysLeft(r) >= 1 && daysLeft(r) <= 3), color: "text-blue-600" },
+  ];
+
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-4">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900">Returns</h1>
+        <p className="text-xs text-slate-500">Rentals that need your attention</p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 min-[551px]:grid-cols-3">
+        {groups.map((group) => (
+          <div key={group.title} className="rounded-[9px] border border-slate-200 bg-white p-4">
+            <span className="text-[11px] text-slate-500">{group.title}</span>
+            <h3 className={`text-2xl font-bold ${group.color}`}>{group.list.length}</h3>
+          </div>
+        ))}
+      </div>
+
+      {groups.map((group) => (
+        <section key={group.title} className="rounded-[9px] border border-slate-200 bg-white p-4">
+          <h2 className={`text-sm font-semibold ${group.color}`}>{group.title}</h2>
+
+          {!group.list.length && <p className="mt-2 text-xs text-slate-400">No rentals.</p>}
+
+          {group.list.map((r) => (
+            <div
+              key={r.id}
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs"
+            >
+              <div>
+                <strong className="block text-slate-800">
+                  {r.customer} · {r.phone}
+                </strong>
+                <span className="block text-slate-500">
+                  {r.id}: {r.items.map((i) => `${i.name} x ${i.quantity}`).join(", ")}
+                </span>
+                <span className="block text-slate-500">
+                  Return by {r.returnDate}
+                  {r.total - r.paid > 0.005 &&
+                    ` · Balance ₹${(Math.round((r.total - r.paid) * 100) / 100).toLocaleString("en-IN")}`}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <WhatsAppButton
+                  phone={r.phone}
+                  message={rentalMessage(r, "Return reminder").message}
+                  label="Remind"
+                />
+                <button
+                  type="button"
+                  onClick={() => navigate("/rentals")}
+                  className="cursor-pointer rounded-md border-0 bg-blue-600 px-3 py-2 text-xs font-semibold text-white"
+                >
+                  Open Rentals
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export default function Dashboard() {
+  const { user } = useAuth();
+  return user?.role === "staff" ? <StaffDashboard /> : <OwnerDashboard />;
 }

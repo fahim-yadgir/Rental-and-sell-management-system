@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import { useMemo, useState } from "react";
 import {
   Bell,
@@ -121,7 +122,9 @@ export default function Alerts() {
     notify("All alerts marked as read.");
   };
 
-  const deleteAlert = (id) => {
+  const deleteAlert = async (id) => {
+    if (!(await askConfirm("Delete this notification?"))) return;
+
     setAlerts((previous) =>
       previous.filter((alert) => alert.id !== id)
     );
@@ -130,7 +133,7 @@ export default function Alerts() {
     notify("Alert deleted successfully.");
   };
 
-  const deleteAllRead = () => {
+  const deleteAllRead = async () => {
     const readCount = alerts.filter((alert) => alert.read).length;
 
     if (readCount === 0) {
@@ -138,7 +141,7 @@ export default function Alerts() {
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = await askConfirm(
       `Delete ${readCount} read notifications?`
     );
 

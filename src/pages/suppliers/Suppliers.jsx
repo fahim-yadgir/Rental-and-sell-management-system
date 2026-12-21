@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
@@ -186,7 +187,7 @@ export default function Suppliers() {
     setForm(emptyForm);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
     if (!form.name.trim() || !form.phone.trim()) {
@@ -198,6 +199,8 @@ export default function Suppliers() {
       showToast("Enter a valid phone number.");
       return;
     }
+
+    if (!(await askConfirm(editingSupplier ? "Save changes to this supplier?" : "Add this supplier?"))) return;
 
     if (editingSupplier) {
       setSuppliers((previous) =>
@@ -230,8 +233,8 @@ export default function Suppliers() {
     closeForm();
   };
 
-  const deleteSupplier = (supplier) => {
-    const confirmed = window.confirm(`Delete supplier ${supplier.name}?`);
+  const deleteSupplier = async (supplier) => {
+    const confirmed = await askConfirm(`Delete supplier ${supplier.name}?`);
 
     if (!confirmed) return;
 

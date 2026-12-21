@@ -1,3 +1,4 @@
+import { askConfirm } from "../../components/ui/Confirm";
 import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
@@ -321,7 +322,7 @@ export default function Products() {
     }));
   };
 
-  const saveProduct = (event) => {
+  const saveProduct = async (event) => {
     event.preventDefault();
 
     if (!form.name.trim() || !form.category.trim()) {
@@ -367,6 +368,8 @@ export default function Products() {
       minStock: Math.max(0, Number(form.minStock || 0)),
       customFields: form.customFields,
     };
+
+    if (!(await askConfirm(editingProduct ? "Save changes to this product?" : "Add this product?"))) return;
 
     if (editingProduct) {
       setProducts((current) =>
