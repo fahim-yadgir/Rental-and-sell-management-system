@@ -1,3 +1,4 @@
+
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
@@ -33,28 +34,30 @@ const OWNER = ["owner"];
 const SUPER_ADMIN = ["super-admin"];
 
 const routes = [
-  // Owner / Staff
+  // Owner / Staff - individual staff permissions checked by ProtectedRoute
   { path: "dashboard", element: <Dashboard />, roles: OWNER_STAFF },
   { path: "products", element: <Products />, roles: OWNER_STAFF },
   { path: "sales", element: <Sales />, roles: OWNER_STAFF },
   { path: "rentals", element: <Rentals />, roles: OWNER_STAFF },
-  { path: "spending", element: <Spending />, roles: OWNER_STAFF },
-  { path: "purchases", element: <Navigate to="/spending?tab=purchases" replace />, roles: OWNER_STAFF },
   { path: "contacts", element: <Contacts />, roles: OWNER_STAFF },
-  { path: "customers", element: <Navigate to="/contacts?tab=customers" replace />, roles: OWNER_STAFF },
-  { path: "suppliers", element: <Navigate to="/contacts?tab=suppliers" replace />, roles: OWNER_STAFF },
+  { path: "customers", element: <Contacts />, roles: OWNER_STAFF },
   { path: "sales-billing", element: <Navigate to="/sales" replace />, roles: OWNER_STAFF },
   { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
-  { path: "expenses", element: <Navigate to="/spending?tab=expenses" replace />, roles: OWNER_STAFF },
-  { path: "payments", element: <Payments />, roles: OWNER_STAFF },
   { path: "alerts", element: <Alerts />, roles: OWNER_STAFF },
+
+  // Owner / Staff - staff access depends on assigned permissions
+  { path: "spending", element: <Spending />, roles: OWNER_STAFF },
+  { path: "purchases", element: <Navigate to="/dashboard" replace />, roles: OWNER_STAFF },
+  { path: "expenses", element: <Navigate to="/spending" replace />, roles: OWNER_STAFF },
+  { path: "payments", element: <Payments />, roles: OWNER_STAFF },
   { path: "reports", element: <Reports />, roles: OWNER_STAFF },
 
   // Owner only
   { path: "staff", element: <Staff />, roles: OWNER },
   { path: "settings", element: <Settings />, roles: OWNER },
+  { path: "suppliers", element: <Navigate to="/dashboard" replace />, roles: OWNER },
 
-  // Super admin
+  // Super Admin
   { path: "super-admin", element: <SuperAdminDashboard />, roles: SUPER_ADMIN },
   { path: "shops", element: <Shops />, roles: SUPER_ADMIN },
   { path: "owners", element: <Owners />, roles: SUPER_ADMIN },
@@ -69,7 +72,12 @@ const routes = [
 // Sends each role to its own home page
 function HomeRedirect() {
   const { user } = useAuth();
-  const home = user?.role === "super-admin" ? "/super-admin" : "/dashboard";
+
+  const home =
+    user?.role === "super-admin"
+      ? "/super-admin"
+      : "/dashboard";
+
   return <Navigate to={home} replace />;
 }
 
@@ -92,7 +100,11 @@ export default function App() {
           <Route
             key={path}
             path={path}
-            element={<ProtectedRoute allowedRoles={roles}>{element}</ProtectedRoute>}
+            element={
+              <ProtectedRoute allowedRoles={roles}>
+                {element}
+              </ProtectedRoute>
+            }
           />
         ))}
 

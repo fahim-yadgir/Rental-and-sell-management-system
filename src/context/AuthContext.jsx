@@ -44,16 +44,34 @@ export function AuthProvider({ children }) {
 
     // Frontend demo authentication only.
     // Replace with secure backend authentication later.
+    let staffAccount = null;
+    if (role === "staff") {
+      let savedStaff = [];
+      try {
+        savedStaff = JSON.parse(localStorage.getItem("rentsell:staff") || "[]");
+      } catch {
+        savedStaff = [];
+      }
+      staffAccount = savedStaff.find(
+        (member) => member.email?.toLowerCase() === email.trim().toLowerCase()
+      );
+      if (!staffAccount) {
+        return { success: false, message: "No staff account found for this email. Ask the Owner to create your account." };
+      }
+      if (staffAccount.status !== "Active") {
+        return { success: false, message: "Your staff account is inactive. Contact the Owner." };
+      }
+      if (staffAccount.password && staffAccount.password !== password) {
+        return { success: false, message: "Incorrect staff password." };
+      }
+    }
+
     const loggedInUser = {
-      id: `USER-${Date.now()}`,
-      name:
-        role === "super-admin"
-          ? "Super Admin"
-          : role === "owner"
-          ? "Shop Owner"
-          : "Staff Member",
+      id: staffAccount?.id || `USER-${Date.now()}`,
+      name: staffAccount?.name || (role === "super-admin" ? "Super Admin" : role === "owner" ? "Shop Owner" : "Staff Member"),
       email: email.trim(),
       role,
+      permissions: staffAccount?.permissions || {},
       shopId: role === "super-admin" ? null : "DEMO-SHOP-001",
     };
 

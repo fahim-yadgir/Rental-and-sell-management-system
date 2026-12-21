@@ -2,6 +2,7 @@ import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
+import { useAuth } from "../../context/AuthContext";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
@@ -25,6 +26,7 @@ import {
 } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
+import { hasPermission } from "../../utils/permissions";
 import {
   EmptyState,
   FilterTabs,
@@ -49,7 +51,8 @@ import {
 import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
 import { defaultSettings, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
-import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
+import { billHeader, useAddPayment, rentedUnits, useAddContact, useAddCustomerActivity } from "../../data/shop";
+import CustomerActivity from "../shared/CustomerActivity";
 
 /* ---------- sample data ----------
    One record per rental. The booking status (Upcoming / Active / Overdue /
@@ -182,6 +185,11 @@ const emptyForm = () => ({
 });
 
 export default function Rentals() {
+  const { isStaff, user } = useAuth();
+
+  const canProcessReturn =
+    !isStaff || hasPermission(user, "rentals", "returnRental");
+  const addActivity = useAddCustomerActivity();
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [rentals, setRentals] = useStored("rentals", initialRentals);
@@ -204,9 +212,12 @@ export default function Rentals() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
-  const [returnId, setReturnId] = useState(null);
-  const [refundDeposit, setRefundDeposit] = useState(true);
+const [returnId, setReturnId] = useState(null);
+const [refundDeposit, setRefundDeposit] = useState(true);
+const [actualReturnDate, setActualReturnDate] = useState(() => localISO());
+const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
   const [payAmount, setPayAmount] = useState("");
+  const [payDate, setPayDate] = useState(() => localISO());
   const [payMethod, setPayMethod] = useState("Cash");
   const [cashPart, setCashPart] = useState("");
   // Payment choice on the create form
@@ -369,6 +380,7 @@ export default function Rentals() {
   };
 
   const openEdit = (rental) => {
+    if (isStaff) return;
     const net = rental.subtotal - rental.discount;
     setForm({
       ...emptyForm(),
@@ -389,6 +401,7 @@ export default function Rentals() {
 
   // Money paid on a cancelled rental is recorded as refunded
   const cancelRental = async (rental) => {
+    if (isStaff) return false;
     const refund = rental.paid > 0 ? ` A refund of ₹${rental.paid} will be recorded.` : "";
     if (!await askConfirm(`Cancel ${rental.id}?${refund}`)) return;
     setRentals((previous) =>
@@ -396,6 +409,7 @@ export default function Rentals() {
         r.id === rental.id ? { ...r, cancelled: true, returned: true, returnedOn: today } : r
       )
     );
+    addActivity({ customer: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", action: "Cancelled", description: `Rental ${rental.id} was cancelled for customer ${rental.customer}.`, actor: user?.name || "Owner" });
     addPayment({
       party: rental.customer,
       reference: rental.id,
@@ -408,7 +422,9 @@ export default function Rentals() {
   };
 
   const deleteRental = async (rental) => {
+    if (isStaff) return false;
     if (!await askConfirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
+    addActivity({ customer: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", action: "Deleted", description: `Rental ${rental.id} was deleted for customer ${rental.customer}.`, actor: user?.name || "Owner" });
     setPayments((previous) => previous.filter((x) => x.reference !== rental.id));
     setRentals((previous) => previous.filter((r) => r.id !== rental.id));
     setSelectedId(null);
@@ -503,6 +519,7 @@ export default function Rentals() {
         previous.map((x) => (x.reference === updated.id ? { ...x, party: updated.customer } : x))
       );
       addCustomer(updated.customer, updated.phone);
+      addActivity({ customer: updated.customer, phone: updated.phone, reference: updated.id, transactionType: "Rental", action: "Edited", description: `Rental ${updated.id} details were edited for customer ${updated.customer}.`, actor: user?.name || "Owner" });
       setShowCreate(false);
       setEditingId(null);
       setShare(rentalMessage(updated, "Updated rental"));
@@ -544,8 +561,11 @@ export default function Rentals() {
 
     setRentals((previous) => [rental, ...previous]);
     addCustomer(rental.customer, rental.phone);
+    addActivity({ customer: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", action: "Added", description: `Rental ${rental.id} was created for customer ${rental.customer}.`, actor: user?.name || (isStaff ? "Staff" : "Owner") });
     const firstPayment = { party: rental.customer, reference: rental.id, transactionType: "Rental", date: rental.date };
-    if (split) {
+    if (paid <= 0) {
+      // Staff can create bookings but cannot record payments.
+    } else if (split) {
       addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
       addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
     } else {
@@ -590,15 +610,17 @@ export default function Rentals() {
       )
     );
 
-    const entry = { party: selected.customer, reference: selected.id, transactionType: "Rental" };
+    const entry = { party: selected.customer, reference: selected.id, transactionType: "Rental", date: payDate };
     if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
       addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
     } else {
       addPayment({ ...entry, amount, method: payMethod });
     }
+    addActivity({ customer: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental", action: "Payment received", description: `${currency(amount)} payment received from ${selected.customer} for ${selected.id} on ${formatDate(payDate)}.`, actor: user?.name || (isStaff ? "Staff" : "Owner"), date: payDate });
     setCashPart("");
     setPayAmount("");
+    setPayDate(localISO());
     setShare(paymentMessage({ ...selected, paid: round2(selected.paid + amount) }, amount, payMethod));
     notify("Payment recorded.");
   };
@@ -613,44 +635,79 @@ export default function Rentals() {
   const suggestedFee = chargedDays * (Number(settings.rental.lateFee) || 0);
   const lateFee = Math.max(0, Number(feeOverride ?? suggestedFee) || 0);
 
-  const openReturn = (rental) => {
-    setFeeOverride(null);
-    setReturnId(rental.id);
-    setRefundDeposit(true);
-  };
+ const openReturn = (rental) => {
+  if (!canProcessReturn) {
+    notify("You do not have permission to process rental returns.");
+    return;
+  }
+
+  if (!rental || rental.returned || rental.cancelled) return;
+
+  setFeeOverride(null);
+  setReturnId(rental.id);
+  setRefundDeposit(true);
+};
 
   const confirmReturn = () => {
-    if (!returning) return;
+  if (!canProcessReturn) {
+    notify("You do not have permission to process rental returns.");
+    return;
+  }
 
-    setRentals((previous) =>
-      previous.map((rental) =>
-        rental.id === returning.id
-          ? {
-              ...rental,
-              returned: true,
-              returnedOn: today,
-              lateFee,
-              total: round2(rental.total + lateFee),
-              depositRefunded: rental.deposit > 0 ? refundDeposit : false,
-            }
-          : rental
-      )
-    );
+  if (!returning || returning.returned || returning.cancelled) return;
 
-    if (refundDeposit) {
-      addPayment({
-        party: returning.customer,
-        reference: returning.id,
-        transactionType: "Rental",
-        type: "Refund",
-        amount: Math.min(returning.deposit, returning.paid),
-        notes: "Security deposit refund",
-      });
-    }
-    setReturnId(null);
-    setShare(rentalMessage({ ...returning, lateFee, total: round2(returning.total + lateFee), depositRefunded: returning.deposit > 0 && refundDeposit }, "Rental returned"));
-    notify("Rental marked as returned.");
-  };
+  setRentals((previous) =>
+    previous.map((rental) =>
+      rental.id === returning.id
+        ? {
+            ...rental,
+            returned: true,
+            returnedOn: today,
+            lateFee,
+            total: round2(rental.total + lateFee),
+            depositRefunded: rental.deposit > 0 ? refundDeposit : false,
+          }
+        : rental
+    )
+  );
+
+  addActivity({
+    customer: returning.customer,
+    phone: returning.phone,
+    reference: returning.id,
+    transactionType: "Rental",
+    action: "Returned",
+    description: `Rental ${returning.id} was marked returned for customer ${returning.customer}. Late fee: ${currency(lateFee)}. Processed by ${user?.name || "Staff"}.`,
+    actor: user?.name || "Staff",
+  });
+
+  if (refundDeposit) {
+    addPayment({
+      party: returning.customer,
+      reference: returning.id,
+      transactionType: "Rental",
+      type: "Refund",
+      amount: Math.min(returning.deposit, returning.paid),
+      notes: "Security deposit refund",
+    });
+  }
+
+  setReturnId(null);
+
+  setShare(
+    rentalMessage(
+      {
+        ...returning,
+        lateFee,
+        total: round2(returning.total + lateFee),
+        depositRefunded: returning.deposit > 0 && refundDeposit,
+      },
+      "Rental returned"
+    )
+  );
+
+  notify("Rental marked as returned.");
+};
 
   /* ---------- export + print ---------- */
 
@@ -867,12 +924,12 @@ export default function Rentals() {
 
       <PageHeader
         title="Rentals"
-        subtitle="Manage bookings, returns, invoices and rental payments."
+        subtitle={isStaff ? "Create and view rental bookings." : "Manage bookings, returns, invoices and rental payments."}
       >
-        <button className={btnSecondary} onClick={exportCSV}>
+        {!isStaff && <button className={btnSecondary} onClick={exportCSV}>
           <Download size={16} />
           Export CSV
-        </button>
+        </button>}
 
         <button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
@@ -880,11 +937,11 @@ export default function Rentals() {
         </button>
       </PageHeader>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      {!isStaff && <DateFilter value={dateFilter} onChange={setDateFilter} />}
 
       {/* SUMMARY */}
 
-      <SummaryGrid>
+      {!isStaff && <SummaryGrid>
         <SummaryCard
           icon={CalendarDays}
           tone="green"
@@ -913,7 +970,7 @@ export default function Rentals() {
           value={currency(outstanding)}
           hint="Balance still to collect"
         />
-      </SummaryGrid>
+      </SummaryGrid>}
 
       {/* RENTAL LIST */}
 
@@ -1034,6 +1091,7 @@ export default function Rentals() {
                       onClick={() => {
                         setSelectedId(rental.id);
                         setPayAmount("");
+                        setPayDate(localISO());
                       }}
                     >
                       Pay
@@ -1067,23 +1125,24 @@ export default function Rentals() {
                     onClick={() => {
                       setSelectedId(rental.id);
                       setPayAmount("");
+                      setPayDate(localISO());
                     }}
                   >
                     <Eye size={15} />
                     View
                   </button>
 
-                  <button
+                  {!isStaff && <button
                     className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
                     title={rental.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
                     disabled={rental.returned || !rental.items.every((item) => item.productId)}
                     onClick={() => openEdit(rental)}
                   >
                     <EditIcon size={15} />
-                  </button>
-                  <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
+                  </button>}
+                  {!isStaff && <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
                     <DeleteIcon size={15} />
-                  </button>
+                  </button>}
                 </div>
               </td>
             </tr>
@@ -1383,7 +1442,7 @@ export default function Rentals() {
               ]}
             />
 
-            {editing && (
+            {editing && !isStaff && (
               <div className="col-span-full flex flex-col gap-2.5 border-t border-slate-200 pt-3 min-[481px]:flex-row">
                 <button
                   type="button"
@@ -1535,6 +1594,11 @@ export default function Rentals() {
               className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
             >
               <div className="min-w-0 flex-1">
+                <FormGroup label="Payment Date">
+                  <input type="date" value={payDate} onChange={(event) => setPayDate(event.target.value)} className={formInput} />
+                </FormGroup>
+              </div>
+              <div className="min-w-0 flex-1">
                 <FormGroup label="Record a payment (₹)">
                   <input
                     type="number"
@@ -1589,6 +1653,26 @@ export default function Rentals() {
             </form>
           )}
 
+          <CustomerActivity
+            reference={selected.id}
+            customer={selected.customer}
+            transactionType="Rental"
+            readOnly={isStaff}
+            onEditPaymentDate={(payment, date) => {
+              if (isStaff || !date) return;
+              setPayments((previous) => previous.map((item) => item.id === payment.id ? { ...item, date } : item));
+              addActivity({ customer: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental", action: "Payment date edited", description: `Payment date for ${currency(payment.amount)} received from ${selected.customer} was changed to ${formatDate(date)}.`, actor: user?.name || "Owner", date });
+              notify("Payment date updated.");
+            }}
+            onDeletePayment={async (payment) => {
+              if (isStaff || !(await askConfirm(`Delete payment of ${currency(payment.amount)} from ${selected.customer}?`))) return;
+              setPayments((previous) => previous.filter((item) => item.id !== payment.id));
+              setRentals((previous) => previous.map((item) => item.id === selected.id ? { ...item, paid: Math.max(0, round2(item.paid - Number(payment.amount || 0))) } : item));
+              addActivity({ customer: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental", action: "Payment deleted", description: `Payment of ${currency(payment.amount)} was deleted for customer ${selected.customer}.`, actor: user?.name || "Owner" });
+              notify("Payment deleted and balance updated.");
+            }}
+          />
+
           <div className="mt-5 flex flex-col-reverse gap-2.5 min-[481px]:flex-row min-[481px]:justify-end">
             <button
               className={`${btnSecondary} w-full min-[481px]:w-auto`}
@@ -1623,7 +1707,7 @@ export default function Rentals() {
               Print Invoice
             </button>
 
-            {!selected.returned && (
+            {canProcessReturn && !selected.returned && !selected.cancelled && (
               <button
                 className={`${btnPrimary} w-full min-[481px]:w-auto`}
                 onClick={() => {
@@ -1641,7 +1725,7 @@ export default function Rentals() {
 
       {/* RETURN CONFIRMATION */}
 
-      {returning && (
+      {returning && canProcessReturn && (
         <Modal size="sm" closeOnBackdrop={false} className="text-center">
           <div className="mx-auto mb-[15px] flex size-[55px] items-center justify-center rounded-full bg-blue-50 text-blue-600">
             <RotateCcw size={25} />

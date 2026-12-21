@@ -51,6 +51,26 @@ export function useAddPayment() {
   };
 }
 
+// Customer activity history shared by Sales and Rentals.
+export function useAddCustomerActivity() {
+  const [, setActivities] = useStored("customerActivities", []);
+  return ({ customer, phone = "", reference, transactionType, action, description, actor = "Owner", date }) => {
+    const entry = {
+      id: `ACT-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      customer: String(customer || "Unknown customer"),
+      phone,
+      reference,
+      transactionType,
+      action,
+      description,
+      actor,
+      date: date || new Date().toLocaleDateString("en-CA"),
+      createdAt: new Date().toISOString(),
+    };
+    setActivities((previous) => [entry, ...previous]);
+  };
+}
+
 // Business details shown at the top of printed bills
 export function billHeader({ business, invoice }, escape) {
   const address = [business.address, business.city, business.state, business.pincode]

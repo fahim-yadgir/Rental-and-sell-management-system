@@ -1,5 +1,6 @@
 import { askConfirm } from "../../components/ui/Confirm";
 import { useMemo, useState } from "react";
+import { useAuth } from "../../context/AuthContext";
 import {
   Bell,
   Check,
@@ -57,6 +58,7 @@ const getCategoryIcon = (category) => {
 };
 
 export default function Alerts() {
+  const { isStaff } = useAuth();
   const [alerts, setAlerts] = useAlerts();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -70,18 +72,24 @@ export default function Alerts() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const unreadCount = alerts.filter((alert) => !alert.read).length;
+  const visibleCategoryOptions = isStaff ? ["Rental", "Inventory", "Payment"] : categoryOptions;
 
-  const highPriorityCount = alerts.filter(
+  const visibleAlerts = isStaff
+    ? alerts.filter((alert) => ["Inventory", "Rental", "Payment"].includes(alert.category))
+    : alerts;
+
+  const unreadCount = visibleAlerts.filter((alert) => !alert.read).length;
+
+  const highPriorityCount = visibleAlerts.filter(
     (alert) => alert.priority === "High" && !alert.read
   ).length;
 
-  const rentalCount = alerts.filter(
+  const rentalCount = visibleAlerts.filter(
     (alert) => alert.category === "Rental"
   ).length;
 
   const filteredAlerts = useMemo(() => {
-    return alerts.filter((alert) => {
+    return visibleAlerts.filter((alert) => {
       const query = search.toLowerCase();
 
       const matchesSearch =
@@ -100,7 +108,7 @@ export default function Alerts() {
 
       return matchesSearch && matchesCategory && matchesStatus;
     });
-  }, [alerts, search, categoryFilter, statusFilter]);
+  }, [visibleAlerts, search, categoryFilter, statusFilter]);
 
   const markAsRead = (id) => {
     setAlerts((previous) =>
@@ -123,6 +131,7 @@ export default function Alerts() {
   };
 
   const deleteAlert = async (id) => {
+    if (isStaff) return;
     if (!(await askConfirm("Delete this notification?"))) return;
 
     setAlerts((previous) =>
@@ -134,6 +143,7 @@ export default function Alerts() {
   };
 
   const deleteAllRead = async () => {
+    if (isStaff) return;
     const readCount = alerts.filter((alert) => alert.read).length;
 
     if (readCount === 0) {
@@ -188,10 +198,10 @@ export default function Alerts() {
         title="Alerts & Notifications"
         subtitle="Stay updated with important business activities."
       >
-        <button className={btnSecondary} onClick={deleteAllRead}>
+        {!isStaff && <button className={btnSecondary} onClick={deleteAllRead}>
           <Trash2 size={16} />
           Clear Read
-        </button>
+        </button>}
 
         <button
           className={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-50`}
@@ -262,7 +272,7 @@ export default function Alerts() {
               >
                 <option value="all">All Categories</option>
 
-                {categoryOptions.map((category) => (
+                {visibleCategoryOptions.map((category) => (
                   <option key={category} value={category}>
                     {category}
                   </option>
@@ -354,13 +364,13 @@ export default function Alerts() {
                     </button>
                   )}
 
-                  <button
+                  {!isStaff && <button
                     title="Delete alert"
                     className={`${smallAction} hover:bg-red-50 hover:text-red-600`}
                     onClick={() => deleteAlert(alert.id)}
                   >
                     <Trash2 size={15} />
-                  </button>
+                  </button>}
                 </div>
               </div>
             );
@@ -376,7 +386,7 @@ export default function Alerts() {
         </div>
 
         <div className={footerClass}>
-          Showing {filteredAlerts.length} of {alerts.length} notifications
+          Showing {filteredAlerts.length} of {visibleAlerts.length} notifications
         </div>
       </section>
 
