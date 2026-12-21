@@ -51,7 +51,7 @@ export default function Reports() {
         .filter((s) => s.status !== "cancelled")
         .map((s) => row("Sale", s.id, s.date, s.customer, s.total, statusOf(s.paid, s.total))),
       // A refundable deposit is not income
-      ...rentals.map((r) =>
+      ...rentals.filter((r) => !r.cancelled).map((r) =>
         row("Rental", r.id, r.date, r.customer, r.total - (r.deposit || 0), statusOf(r.paid, r.total))
       ),
       ...purchases.map((p) => row("Purchase", p.id, p.date, p.supplier, p.total, p.status)),

@@ -28,6 +28,7 @@ import {
   textareaClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import { useClearSampleData } from "../../data/shop";
 import { defaultSettings } from "../../data/sampleData";
 
 const sections = [
@@ -41,6 +42,16 @@ const sections = [
 ];
 
 export default function Settings() {
+  const clearSampleData = useClearSampleData();
+
+  const handleClearSamples = () => {
+    const ok = window.confirm(
+      "Remove all sample records, including any you have edited? Records you added are kept. This cannot be undone."
+    );
+    if (!ok) return;
+    clearSampleData();
+    window.alert("Sample data removed.");
+  };
   const [activeSection, setActiveSection] = useState("business");
   const [settings, setSettings] = useStored("settings", defaultSettings);
   const [toast, setToast] = useState("");
@@ -531,6 +542,19 @@ export default function Settings() {
           </form>
         </main>
       </div>
+      <section className="flex flex-col items-start gap-2 rounded-lg border border-red-200 bg-white p-4">
+        <h3 className="text-[13px] font-semibold text-slate-800">Sample data</h3>
+        <p className="text-xs text-slate-500">
+          Remove the demo records before entering your real shop details.
+        </p>
+        <button
+          type="button"
+          onClick={handleClearSamples}
+          className="cursor-pointer text-xs font-semibold text-red-600"
+        >
+          Clear sample data
+        </button>
+      </section>
     </div>
   );
 }

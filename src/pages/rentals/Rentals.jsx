@@ -41,9 +41,10 @@ import {
   tdClass,
   toolbarClass,
 } from "../../components/ui/common";
+import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
-import { defaultSettings, initialRentals, initialProducts, initialCustomers } from "../../data/sampleData";
-import { billHeader, useAddPayment, rentedUnits } from "../../data/shop";
+import { defaultSettings, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
+import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
 
 /* ---------- sample data ----------
    One record per rental. The booking status (Upcoming / Active / Overdue /
@@ -93,6 +94,10 @@ const itemSummary = (rental) =>
 
 // Booking state, worked out from the dates.
 function getBooking(rental, today) {
+  if (rental.cancelled) {
+    return { key: "cancelled", label: "Cancelled", tone: "slate", hint: "", hintClass: "text-slate-400" };
+  }
+
   if (rental.returned) {
     return {
       key: "returned",
@@ -139,7 +144,26 @@ const paymentTone = { paid: "green", partial: "amber", pending: "red" };
 
 const emptyItem = { productId: "", name: "", quantity: 1, rate: 0 };
 
+const DURATION_OPTIONS = [
+  { value: "1w", label: "1 week", days: 7 },
+  { value: "1m", label: "1 month", months: 1 },
+  { value: "3m", label: "3 months", months: 3 },
+  { value: "6m", label: "6 months", months: 6 },
+  { value: "12m", label: "1 year", months: 12 },
+  { value: "custom", label: "Custom (choose return date)" },
+];
+
+// Return date for a fixed duration. 31 Jan + 1 month gives the end of February.
+const endDate = (start, period) => {
+  const option = DURATION_OPTIONS.find((o) => o.value === period);
+  const [year, month, day] = start.split("-").map(Number);
+  if (option.days) return new Date(year, month - 1, day + option.days).toLocaleDateString("en-CA");
+  const lastDay = new Date(year, month - 1 + option.months + 1, 0).getDate();
+  return new Date(year, month - 1 + option.months, Math.min(day, lastDay)).toLocaleDateString("en-CA");
+};
+
 const emptyForm = () => ({
+  period: "custom",
   customer: "",
   phone: "",
   date: localISO(),
@@ -153,23 +177,31 @@ const emptyForm = () => ({
 });
 
 export default function Rentals() {
+  const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [rentals, setRentals] = useStored("rentals", initialRentals);
   const [today] = useState(() => localISO());
 
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
+  const [editingId, setEditingId] = useState(null);
+  const [, setPayments] = useStored("payments", initialPayments);
+  const editing = rentals.find((r) => r.id === editingId) || null;
   const rentable = products.filter((p) => p.type !== "Sell");
   const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
+  // Narrows the Active list to rentals due within a number of days
+  const [dueWithin, setDueWithin] = useState("all");
+  const [customDays, setCustomDays] = useState("7");
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [returnId, setReturnId] = useState(null);
   const [refundDeposit, setRefundDeposit] = useState(true);
   const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("Cash");
 
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
@@ -186,7 +218,7 @@ export default function Rentals() {
         ...rental,
         booking: getBooking(rental, today),
         payment: paymentFor(rental.total, rental.paid),
-        balance: round2(rental.total - rental.paid),
+        balance: rental.cancelled ? 0 : round2(rental.total - rental.paid),
       })),
     [rentals, today]
   );
@@ -235,9 +267,16 @@ export default function Rentals() {
       const matchesPayment =
         paymentFilter === "all" || rental.payment === paymentFilter;
 
-      return matchesSearch && matchesFilter && matchesPayment;
+      const limit = dueWithin === "custom" ? customDays : dueWithin;
+      const matchesDue =
+        filter !== "active" ||
+        limit === "all" ||
+        limit === "" ||
+        daysBetween(today, rental.returnDate) <= Number(limit);
+
+      return matchesSearch && matchesFilter && matchesPayment && matchesDue;
     });
-  }, [list, search, filter, paymentFilter]);
+  }, [list, search, filter, paymentFilter, dueWithin, customDays, today]);
 
   const countOf = (key) =>
     key === "all"
@@ -247,7 +286,7 @@ export default function Rentals() {
   const activeCount = countOf("active");
   const overdueCount = countOf("overdue");
   const rentalRevenue = round2(
-    list.reduce((sum, rental) => sum + (rental.total - rental.deposit), 0)
+    list.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
   );
   const outstanding = round2(
     list.reduce((sum, rental) => sum + rental.balance, 0)
@@ -274,7 +313,7 @@ export default function Rentals() {
   // Units not booked by anyone else for the chosen dates
   const freeUnits = (product) => {
     const to = form.returnDate > form.startDate ? form.returnDate : form.startDate;
-    return Math.max(0, product.quantity - rentedUnits(rentals, product.id, form.startDate, to, today));
+    return Math.max(0, product.quantity - rentedUnits(rentals.filter((r) => r.id !== editingId), product.id, form.startDate, to, today));
   };
 
   const chooseProduct = (index, productId) => {
@@ -310,7 +349,55 @@ export default function Rentals() {
   const openCreate = () => {
     const { enabled, gstRate } = settings.tax;
     setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
+    setEditingId(null);
     setShowCreate(true);
+  };
+
+  const openEdit = (rental) => {
+    const net = rental.subtotal - rental.discount;
+    setForm({
+      ...emptyForm(),
+      customer: rental.customer,
+      phone: rental.phone,
+      date: rental.date,
+      startDate: rental.startDate,
+      returnDate: rental.returnDate,
+      items: rental.items.map((item) => ({ ...item })),
+      discount: rental.discount,
+      taxRate: net > 0 ? Math.round((rental.tax / net) * 10000) / 100 : 0,
+      deposit: rental.deposit,
+      paid: rental.paid,
+    });
+    setEditingId(rental.id);
+    setShowCreate(true);
+  };
+
+  // Money paid on a cancelled rental is recorded as refunded
+  const cancelRental = (rental) => {
+    const refund = rental.paid > 0 ? ` A refund of ₹${rental.paid} will be recorded.` : "";
+    if (!window.confirm(`Cancel ${rental.id}?${refund}`)) return;
+    setRentals((previous) =>
+      previous.map((r) =>
+        r.id === rental.id ? { ...r, cancelled: true, returned: true, returnedOn: today } : r
+      )
+    );
+    addPayment({
+      party: rental.customer,
+      reference: rental.id,
+      transactionType: "Rental",
+      type: "Refund",
+      amount: rental.paid,
+      notes: "Rental cancelled",
+    });
+    return true;
+  };
+
+  const deleteRental = (rental) => {
+    if (!window.confirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
+    setPayments((previous) => previous.filter((x) => x.reference !== rental.id));
+    setRentals((previous) => previous.filter((r) => r.id !== rental.id));
+    setSelectedId(null);
+    return true;
   };
 
   const createRental = (event) => {
@@ -370,6 +457,41 @@ export default function Rentals() {
       }
     }
 
+    if (editing) {
+      if (total < editing.paid) {
+        notify(`The customer has already paid ₹${editing.paid}. The total cannot be lower.`);
+        return;
+      }
+      const updated = {
+        ...editing,
+        customer: form.customer.trim(),
+        phone: form.phone.trim(),
+        date: form.date,
+        startDate: form.startDate,
+        returnDate: form.returnDate,
+        duration,
+        items: form.items.map((item) => ({
+          ...item,
+          quantity: Number(item.quantity),
+          rate: Number(item.rate),
+        })),
+        subtotal,
+        discount,
+        tax,
+        deposit,
+        total,
+      };
+      setRentals((previous) => previous.map((r) => (r.id === updated.id ? updated : r)));
+      setPayments((previous) =>
+        previous.map((x) => (x.reference === updated.id ? { ...x, party: updated.customer } : x))
+      );
+      addCustomer(updated.customer, updated.phone);
+      setShowCreate(false);
+      setEditingId(null);
+      notify("Rental updated.");
+      return;
+    }
+
     const rental = {
       id: `RNT-${Date.now()}`,
       customer: form.customer.trim(),
@@ -394,6 +516,7 @@ export default function Rentals() {
     };
 
     setRentals((previous) => [rental, ...previous]);
+    addCustomer(rental.customer, rental.phone);
     addPayment({ party: rental.customer, reference: rental.id, transactionType: "Rental", amount: paid, date: rental.date });
     setShowCreate(false);
     notify("Rental created successfully.");
@@ -425,12 +548,23 @@ export default function Rentals() {
       )
     );
 
-    addPayment({ party: selected.customer, reference: selected.id, transactionType: "Rental", amount });
+    addPayment({ party: selected.customer, reference: selected.id, transactionType: "Rental", amount, method: payMethod });
     setPayAmount("");
     notify("Payment recorded.");
   };
 
+  // Late fee typed by hand; null means use the amount worked out from Settings
+  const [feeOverride, setFeeOverride] = useState(null);
+
+  const daysLate = returning
+    ? Math.max(0, Math.round((new Date(today) - new Date(returning.returnDate)) / 86400000))
+    : 0;
+  const chargedDays = Math.max(0, daysLate - (Number(settings.rental.gracePeriod) || 0));
+  const suggestedFee = chargedDays * (Number(settings.rental.lateFee) || 0);
+  const lateFee = Math.max(0, Number(feeOverride ?? suggestedFee) || 0);
+
   const openReturn = (rental) => {
+    setFeeOverride(null);
     setReturnId(rental.id);
     setRefundDeposit(true);
   };
@@ -445,6 +579,8 @@ export default function Rentals() {
               ...rental,
               returned: true,
               returnedOn: today,
+              lateFee,
+              total: round2(rental.total + lateFee),
               depositRefunded: rental.deposit > 0 ? refundDeposit : false,
             }
           : rental
@@ -634,6 +770,7 @@ export default function Rentals() {
             <div><span>Discount</span><strong>${currency(rental.discount)}</strong></div>
             <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(rental.tax)}</strong></div>
             <div><span>Security Deposit</span><strong>${currency(rental.deposit)}</strong></div>
+            ${rental.lateFee ? `<div><span>Late Fee</span><strong>${currency(rental.lateFee)}</strong></div>` : ""}
             <div class="grand"><span>Total</span><strong>${currency(rental.total)}</strong></div>
             <div><span>Paid</span><strong>${currency(rental.paid)}</strong></div>
             <div><span>Balance</span><strong>${currency(round2(rental.total - rental.paid))}</strong></div>
@@ -655,6 +792,16 @@ export default function Rentals() {
 
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  // A fixed duration fills in the return date; Custom leaves it to the user
+  const setDates = (changes) =>
+    setForm((current) => {
+      const next = { ...current, ...changes };
+      if (next.period !== "custom" && next.startDate) {
+        next.returnDate = endDate(next.startDate, next.period);
+      }
+      return next;
+    });
 
   const closeDetails = () => {
     setSelectedId(null);
@@ -743,6 +890,34 @@ export default function Rentals() {
             onChange={setFilter}
           />
 
+          {filter === "active" && (
+            <>
+              <select
+                value={dueWithin}
+                onChange={(event) => setDueWithin(event.target.value)}
+                className={`${formInput} min-[701px]:w-44`}
+                aria-label="Days remaining"
+              >
+                <option value="all">Any days remaining</option>
+                <option value="1">Within 1 day</option>
+                <option value="3">Within 3 days</option>
+                <option value="7">Within 7 days</option>
+                <option value="custom">Custom</option>
+              </select>
+              {dueWithin === "custom" && (
+                <input
+                  type="number"
+                  min="0"
+                  value={customDays}
+                  onChange={(event) => setCustomDays(event.target.value)}
+                  className={`${formInput} min-[701px]:w-24`}
+                  aria-label="Custom number of days"
+                  placeholder="Days"
+                />
+              )}
+            </>
+          )}
+
           <select
             value={paymentFilter}
             onChange={(event) => setPaymentFilter(event.target.value)}
@@ -799,6 +974,18 @@ export default function Rentals() {
 
               <td className={`${tdClass} font-semibold text-red-600`}>
                 {currency(rental.balance)}
+                {rental.balance > 0.005 && (
+                    <button
+                      type="button"
+                      className="ml-2 cursor-pointer rounded-md border-0 bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
+                      onClick={() => {
+                        setSelectedId(rental.id);
+                        setPayAmount("");
+                      }}
+                    >
+                      Pay
+                    </button>
+                )}
               </td>
 
               <td className={tdClass}>
@@ -834,22 +1021,16 @@ export default function Rentals() {
                   </button>
 
                   <button
-                    className={iconButtonHover}
-                    title="Print invoice"
-                    onClick={() => printInvoice(rental)}
+                    className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
+                    title={rental.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
+                    disabled={rental.returned || !rental.items.every((item) => item.productId)}
+                    onClick={() => openEdit(rental)}
                   >
-                    <Printer size={16} />
+                    <EditIcon size={15} />
                   </button>
-
-                  {!rental.returned && (
-                    <button
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-md border-0 bg-green-50 text-green-700 transition duration-200 hover:bg-green-600 hover:text-white"
-                      title="Record return"
-                      onClick={() => openReturn(rental)}
-                    >
-                      <RotateCcw size={15} />
-                    </button>
-                  )}
+                  <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
+                    <DeleteIcon size={15} />
+                  </button>
                 </div>
               </td>
             </tr>
@@ -873,7 +1054,7 @@ export default function Rentals() {
 
       {showCreate && (
         <Modal
-          title="Create Rental"
+          title={editingId ? "Edit Rental" : "Create Rental"}
           subtitle="Enter booking, product and payment details."
           size="lg"
           closeOnBackdrop={false}
@@ -920,12 +1101,26 @@ export default function Rentals() {
               />
             </FormGroup>
 
+            <FormGroup label="Rental Duration *">
+              <select
+                value={form.period}
+                onChange={(event) => setDates({ period: event.target.value })}
+                className={formInput}
+              >
+                {DURATION_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </FormGroup>
+
             <FormGroup label="Rental Start Date *">
               <input
                 required
                 type="date"
                 value={form.startDate}
-                onChange={setField("startDate")}
+                onChange={(event) => setDates({ startDate: event.target.value })}
                 className={formInput}
               />
             </FormGroup>
@@ -936,14 +1131,14 @@ export default function Rentals() {
                 type="date"
                 min={form.startDate}
                 value={form.returnDate}
-                onChange={setField("returnDate")}
+                onChange={(event) => setDates({ returnDate: event.target.value, period: "custom" })}
                 className={formInput}
               />
             </FormGroup>
 
             <div className="flex flex-col gap-[7px]">
               <span className="text-[11px] font-semibold text-slate-700">
-                Rental Duration
+                Total Days
               </span>
               <strong className="flex h-10 items-center text-[13px] font-bold text-slate-800">
                 {plural(duration)}
@@ -1083,6 +1278,7 @@ export default function Rentals() {
                   min="0"
                   value={form.paid}
                   onChange={setField("paid")}
+                  disabled={!!editingId}
                   className={formInput}
                 />
               </FormGroup>
@@ -1099,9 +1295,41 @@ export default function Rentals() {
               ]}
             />
 
+            {editing && (
+              <div className="col-span-full flex flex-col gap-2.5 border-t border-slate-200 pt-3 min-[481px]:flex-row">
+                <button
+                  type="button"
+                  className={`${btnSecondary} w-full min-[481px]:w-auto`}
+                  onClick={() => {
+                    setShowCreate(false);
+                    openReturn(editing);
+                  }}
+                >
+                  <RotateCcw size={15} />
+                  Record Return
+                </button>
+                <button
+                  type="button"
+                  className={`${btnSecondary} w-full min-[481px]:w-auto`}
+                  onClick={() => cancelRental(editing) && setShowCreate(false)}
+                >
+                  <CancelIcon size={15} />
+                  Cancel Rental
+                </button>
+                <button
+                  type="button"
+                  className={`${btnSecondary} w-full text-red-600 min-[481px]:w-auto`}
+                  onClick={() => deleteRental(editing) && setShowCreate(false)}
+                >
+                  <DeleteIcon size={15} />
+                  Delete
+                </button>
+              </div>
+            )}
+
             <FormActions
               onCancel={() => setShowCreate(false)}
-              submitLabel="Create Rental"
+              submitLabel={editingId ? "Save Changes" : "Create Rental"}
             />
           </form>
         </Modal>
@@ -1233,6 +1461,19 @@ export default function Rentals() {
                 </FormGroup>
               </div>
 
+              <label className="flex flex-col gap-[7px] text-[11px] font-semibold text-slate-700">
+                Method
+                <select
+                  value={payMethod}
+                  onChange={(event) => setPayMethod(event.target.value)}
+                  className={formInput}
+                >
+                  {["Cash", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+
               <button
                 type="submit"
                 className={`${btnPrimary} h-10 w-full min-[481px]:w-auto`}
@@ -1295,6 +1536,19 @@ export default function Rentals() {
             <p className="mt-2 text-xs font-medium text-red-600">
               This rental is {returning.booking.hint}.
             </p>
+          )}
+
+          {daysLate > 0 && (
+            <label className="mt-4 flex flex-col gap-1.5 text-left text-xs text-slate-600">
+              Late fee (₹): {daysLate} days late, {chargedDays} charged after the grace period
+              <input
+                type="number"
+                min="0"
+                value={feeOverride ?? suggestedFee}
+                onChange={(event) => setFeeOverride(event.target.value)}
+                className={formInput}
+              />
+            </label>
           )}
 
           {returning.deposit > 0 && (

@@ -18,8 +18,8 @@ import {
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
-import { initialPurchases, initialProducts, initialSuppliers } from "../../data/sampleData";
-import { useAddPayment } from "../../data/shop";
+import { initialPurchases, initialProducts, initialSuppliers, initialPayments, initialRentals } from "../../data/sampleData";
+import { useAddPayment, useAddContact, rentedUnits } from "../../data/shop";
 
 const filters = ["All", "Paid", "Partial", "Pending"];
 
@@ -96,6 +96,7 @@ function SummaryCard({ icon: Icon, tone, label, value, hint }) {
 }
 
 export default function Purchases() {
+  const addSupplier = useAddContact("suppliers");
   const addPayment = useAddPayment();
   const [purchases, setPurchases] = useStored("purchases", initialPurchases);
   // Same key as the Products page, so stock stays in step
@@ -129,6 +130,65 @@ export default function Purchases() {
     (sum, line) => sum + Number(line.quantity || 0) * Number(line.cost || 0),
     0
   );
+
+  const [payAmount, setPayAmount] = useState("");
+
+  const closeDetails = () => {
+    setSelectedPurchase(null);
+    setPayAmount("");
+  };
+
+  const recordPayment = (event) => {
+    event.preventDefault();
+    const amount = Number(payAmount);
+    const balance = selectedPurchase.total - selectedPurchase.paid;
+    if (!(amount > 0) || amount > balance + 0.005) return;
+
+    const paid = Math.round((selectedPurchase.paid + amount) * 100) / 100;
+    const updated = {
+      ...selectedPurchase,
+      paid,
+      status: paid >= selectedPurchase.total - 0.005 ? "Paid" : "Partial",
+    };
+
+    setPurchases((previous) => previous.map((p) => (p.id === updated.id ? updated : p)));
+    addPayment({
+      party: updated.supplier,
+      reference: updated.id,
+      transactionType: "Purchase",
+      type: "Supplier Payment",
+      amount,
+    });
+    setSelectedPurchase(updated);
+    setPayAmount("");
+  };
+
+  const [, setPayments] = useStored("payments", initialPayments);
+  const [rentals] = useStored("rentals", initialRentals);
+
+  // For a purchase entered by mistake: takes the stock and payments back out
+  const removePurchase = () => {
+    const purchase = selectedPurchase;
+    const today = new Date().toLocaleDateString("en-CA");
+    const bought = (id) =>
+      purchase.lines
+        .filter((line) => line.productId === id)
+        .reduce((sum, line) => sum + line.quantity, 0);
+
+    const short = products.find(
+      (p) => bought(p.id) > p.quantity - rentedUnits(rentals, p.id, today, "9999-12-31", today)
+    );
+    if (short) {
+      window.alert(`Cannot remove: some ${short.name} from this purchase is already sold or rented.`);
+      return;
+    }
+    if (!window.confirm(`Remove ${purchase.id}? Its stock and payment entries will be removed.`)) return;
+
+    setProducts((previous) => previous.map((p) => ({ ...p, quantity: p.quantity - bought(p.id) })));
+    setPayments((previous) => previous.filter((payment) => payment.reference !== purchase.id));
+    setPurchases((previous) => previous.filter((p) => p.id !== purchase.id));
+    closeDetails();
+  };
 
   const filteredPurchases = useMemo(() => {
     return purchases.filter((purchase) => {
@@ -225,6 +285,7 @@ export default function Purchases() {
     };
 
     setPurchases((previous) => [purchase, ...previous]);
+    addSupplier(purchase.supplier, purchase.phone);
     addPayment({ party: purchase.supplier, reference: purchase.id, transactionType: "Purchase", type: "Supplier Payment", amount: paid, date: purchase.date });
     // Add the stock and remember the latest purchase price
     setProducts((previous) =>
@@ -502,7 +563,7 @@ export default function Purchases() {
         <Modal
           title="Purchase Details"
           subtitle={selectedPurchase.id}
-          onClose={() => setSelectedPurchase(null)}
+          onClose={closeDetails}
         >
           <div className="grid grid-cols-1 gap-x-5 border-t border-slate-200 min-[481px]:grid-cols-2">
             {[
@@ -533,9 +594,41 @@ export default function Purchases() {
             ))}
           </div>
 
+          {selectedPurchase.total - selectedPurchase.paid > 0.005 && (
+            <form onSubmit={recordPayment} className="mt-5 flex items-end gap-3">
+              <div className="flex-1">
+                <FormGroup label="Pay balance (₹)">
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    max={Math.round((selectedPurchase.total - selectedPurchase.paid) * 100) / 100}
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                    className={formInput}
+                  />
+                </FormGroup>
+              </div>
+              <button type="submit" className={btnPrimary}>
+                Record Payment
+              </button>
+            </form>
+          )}
+
+          {selectedPurchase.lines && (
+            <button
+              type="button"
+              onClick={removePurchase}
+              className="mt-4 cursor-pointer text-xs font-semibold text-red-600"
+            >
+              Remove this purchase
+            </button>
+          )}
+
           <button
             className={`${btnPrimary} mt-5 w-full`}
-            onClick={() => setSelectedPurchase(null)}
+            onClick={closeDetails}
           >
             Close Details
           </button>

@@ -24,7 +24,8 @@ import {
   eyebrow,
 } from "../../components/ui/classes";
 import { useStored } from "../../data/store";
-import { initialProducts } from "../../data/sampleData";
+import { initialProducts, initialRentals } from "../../data/sampleData";
+import { rentedUnits } from "../../data/shop";
 
 const STORAGE_KEY = "rent-sell-products-v1";
 
@@ -195,6 +196,7 @@ function Field({ label, required = false, full = false, children }) {
 
 export default function Products() {
   const [products, setProducts] = useStored("products", initialProducts, STORAGE_KEY);
+  const [rentals] = useStored("rentals", initialRentals);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -560,14 +562,19 @@ export default function Products() {
 
             <tbody>
               {filteredProducts.map((product) => {
+                const today = new Date().toLocaleDateString("en-CA");
+                const onRent = rentedUnits(rentals, product.id, today, today, today);
+                const available = Math.max(0, product.quantity - onRent);
                 const stockStatus =
                   product.quantity === 0
                     ? "Out of stock"
+                    : available === 0
+                    ? "All on rent"
                     : product.quantity <= product.minStock
                     ? "Low stock"
                     : "In stock";
 
-                const status = stockStyles[stockStatus];
+                const status = stockStyles[stockStatus] ?? stockStyles["Low stock"];
 
                 return (
                   <tr key={product.id} className="hover:bg-[#fafcff]">
@@ -617,8 +624,13 @@ export default function Products() {
 
                     <td className={tdClass}>
                       <strong className="block text-xs text-slate-800">
-                        {product.quantity}
+                        {available} available
                       </strong>
+                      {onRent > 0 && (
+                        <span className="mt-[3px] block text-[10px] font-semibold text-blue-600">
+                          {onRent} on rent of {product.quantity}
+                        </span>
+                      )}
                       <small className="mt-[3px] block text-[9px] text-slate-400">
                         Min. {product.minStock}
                       </small>

@@ -1,6 +1,6 @@
 // Shared shop logic used by more than one page
 import { useStored } from "./store";
-import { initialProducts, initialSales, initialRentals, initialPayments } from "./sampleData";
+import { initialProducts, initialSales, initialRentals, initialPayments, initialPurchases, initialCustomers, initialSuppliers, initialExpenses, initialStaff } from "./sampleData";
 
 // Most units of a product that are out on rent on any one day between two
 // dates (YYYY-MM-DD). An overdue rental counts as out until it is returned.
@@ -31,7 +31,7 @@ export function rentedUnits(rentals, productId, from, to, today) {
 export function useAddPayment() {
   const [, setPayments] = useStored("payments", initialPayments);
 
-  return ({ party, reference, transactionType, amount, date, type = "Customer Payment", notes = "" }) => {
+  return ({ party, reference, transactionType, amount, date, type = "Customer Payment", method = "Cash", notes = "" }) => {
     if (!(amount > 0)) return;
     setPayments((previous) => [
       {
@@ -42,7 +42,7 @@ export function useAddPayment() {
         transactionType,
         amount,
         date: date ?? new Date().toLocaleDateString("en-CA"),
-        method: "Cash",
+        method,
         status: "Completed",
         notes,
       },
@@ -101,7 +101,7 @@ export function useAlerts() {
     }
   }
 
-  for (const x of [...sales.filter((s) => s.status !== "cancelled"), ...rentals]) {
+  for (const x of [...sales.filter((s) => s.status !== "cancelled"), ...rentals.filter((r) => !r.cancelled)]) {
     const balance = x.total - x.paid;
     if (balance > 0.005) {
       add(`pay-${x.id}-${Math.round(balance)}`, "Payment Pending", `${x.customer} owes ${rupees(balance)} on ${x.id}.`, "Payment", "Low", x.id);
@@ -125,4 +125,120 @@ export function useAlerts() {
   };
 
   return [alerts, setAlerts];
+}
+
+// ---------- Customer and supplier balances ----------
+
+// The figures saved on a contact are its opening figures. Records made in the
+// app are added on top, so paying a bill lowers the balance by itself.
+const sampleIds = new Set(
+  [...initialSales, ...initialRentals, ...initialPurchases].map((r) => r.id)
+);
+const clean = (text) => String(text ?? "").trim().toLowerCase();
+const belongsTo = (contact, name, phone) =>
+  clean(contact.name) === clean(name) || (!!phone && clean(contact.phone) === clean(phone));
+const total = (list, value) => list.reduce((sum, item) => sum + Number(value(item) || 0), 0);
+
+// Money paid on a sample bill since the start. The bill itself is already
+// counted in the opening figures, so only the new payment is applied.
+const originalPaid = new Map(
+  [...initialSales, ...initialRentals, ...initialPurchases].map((r) => [r.id, r.paid])
+);
+const paidSince = (list) => total(list, (r) => r.paid - originalPaid.get(r.id));
+
+export function useCustomerTotals(customers) {
+  const [sales] = useStored("sales", initialSales);
+  const [rentals] = useStored("rentals", initialRentals);
+  const all = [...sales.filter((s) => s.status !== "cancelled"), ...rentals.filter((r) => !r.cancelled)];
+  const records = all.filter((r) => !sampleIds.has(r.id));
+  const samples = all.filter((r) => sampleIds.has(r.id));
+
+  return customers.map((c) => {
+    const own = records.filter((r) => belongsTo(c, r.customer, r.phone));
+    return {
+      ...c,
+      totalOrders: c.totalOrders + own.length,
+      totalSpent:
+        c.totalSpent +
+        total(own, (r) => r.total - (r.deposit || 0)) +
+        total(samples.filter((r) => belongsTo(c, r.customer, r.phone)), (r) => r.lateFee),
+      outstanding: Math.max(
+        0,
+        c.outstanding +
+          total(samples.filter((r) => belongsTo(c, r.customer, r.phone)), (r) => r.lateFee) +
+          total(own, (r) => Math.max(0, r.total - r.paid)) -
+          paidSince(samples.filter((r) => belongsTo(c, r.customer, r.phone)))
+      ),
+    };
+  });
+}
+
+export function useSupplierTotals(suppliers) {
+  const [purchases] = useStored("purchases", initialPurchases);
+  const records = purchases.filter((p) => !sampleIds.has(p.id));
+
+  return suppliers.map((s) => {
+    const own = records.filter((p) => belongsTo(s, p.supplier, p.phone));
+    const oldPaid = paidSince(
+      purchases.filter((p) => sampleIds.has(p.id) && belongsTo(s, p.supplier, p.phone))
+    );
+    return {
+      ...s,
+      totalPurchases: s.totalPurchases + own.length,
+      totalAmount: s.totalAmount + total(own, (p) => p.total),
+      paidAmount: s.paidAmount + total(own, (p) => p.paid) + oldPaid,
+      outstanding: Math.max(0, s.outstanding + total(own, (p) => Math.max(0, p.total - p.paid)) - oldPaid),
+    };
+  });
+}
+
+// Saves a new customer or supplier typed into a bill
+export function useAddContact(kind) {
+  const isCustomer = kind === "customers";
+  const [, setContacts] = useStored(kind, isCustomer ? initialCustomers : initialSuppliers);
+
+  return (name, phone) => {
+    setContacts((previous) => {
+      if (previous.some((c) => belongsTo(c, name, phone))) return previous;
+      const figures = isCustomer
+        ? { totalOrders: 0, totalSpent: 0, outstanding: 0 }
+        : { contactPerson: "", totalPurchases: 0, totalAmount: 0, paidAmount: 0, outstanding: 0 };
+      return [
+        {
+          id: `${isCustomer ? "CUS" : "SUP"}-${Date.now()}`,
+          name: name.trim(),
+          phone: phone ?? "",
+          email: "",
+          address: "",
+          joined: new Date().toLocaleDateString("en-CA"),
+          ...figures,
+        },
+        ...previous,
+      ];
+    });
+  };
+}
+
+// ---------- Clearing the demo records ----------
+
+// Removes only the sample records. Records added in the app are kept.
+export function useClearSampleData() {
+  const lists = [
+    [useStored("products", initialProducts, "rent-sell-products-v1"), initialProducts],
+    [useStored("customers", initialCustomers), initialCustomers],
+    [useStored("suppliers", initialSuppliers), initialSuppliers],
+    [useStored("sales", initialSales), initialSales],
+    [useStored("rentals", initialRentals), initialRentals],
+    [useStored("purchases", initialPurchases), initialPurchases],
+    [useStored("expenses", initialExpenses), initialExpenses],
+    [useStored("payments", initialPayments), initialPayments],
+    [useStored("staff", initialStaff), initialStaff],
+  ];
+
+  return () => {
+    for (const [[, setRecords], samples] of lists) {
+      const ids = new Set(samples.map((sample) => sample.id));
+      setRecords((previous) => previous.filter((record) => !ids.has(record.id)));
+    }
+  };
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Package,
   ShoppingCart,
@@ -23,7 +24,32 @@ const shortDate = (d) =>
   new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const payStatus = (paid, total) => (paid >= total ? "Paid" : paid > 0 ? "Partial" : "Pending");
 
-function useDashboardData() {
+const PERIODS = [
+  { value: "today", label: "Today" },
+  { value: "week", label: "This week" },
+  { value: "month", label: "This month" },
+  { value: "year", label: "This year" },
+  { value: "custom", label: "Custom" },
+];
+
+function periodRange(period, custom) {
+  const now = new Date();
+  const iso = (date) => date.toLocaleDateString("en-CA");
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+
+  if (period === "custom") return custom;
+  const from = {
+    today: new Date(y, m, d),
+    week: new Date(y, m, d - ((now.getDay() + 6) % 7)), // Monday
+    month: new Date(y, m, 1),
+    year: new Date(y, 0, 1),
+  }[period];
+  return { from: iso(from), to: iso(now) };
+}
+
+function useDashboardData({ from, to }) {
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
   const [allSales] = useStored("sales", initialSales);
@@ -33,6 +59,7 @@ function useDashboardData() {
   const year = today.slice(0, 4);
   const sales = allSales.filter((s) => s.status !== "cancelled");
   const open = rentals.filter((r) => !r.returned);
+  const billed = rentals.filter((r) => !r.cancelled);
   const overdue = open.filter((r) => r.returnDate < today);
   const active = open.filter((r) => r.startDate <= today && r.returnDate >= today);
 
@@ -43,17 +70,20 @@ function useDashboardData() {
     return {
       month,
       sales: sum(sales.filter((s) => s.date.startsWith(key)), (s) => s.total),
-      rentals: sum(rentals.filter((r) => r.date.startsWith(key)), rentalValue),
+      rentals: sum(billed.filter((r) => r.date.startsWith(key)), rentalValue),
     };
   });
-  const thisMonth = revenueData[Number(today.slice(5, 7)) - 1];
+  const inRange = (r) => (!from || r.date >= from) && (!to || r.date <= to);
+  const periodSales = sum(sales.filter(inRange), (s) => s.total);
+  const periodRentals = sum(billed.filter(inRange), rentalValue);
 
-  const balances = [...sales, ...rentals].map((x) => x.total - x.paid).filter((b) => b > 0.005);
+  const balances = [...sales, ...billed].map((x) => x.total - x.paid).filter((b) => b > 0.005);
 
   const transactions = [
     ...sales.map((s) => ({ ...s, type: "Sale", value: s.total })),
-    ...rentals.map((r) => ({ ...r, type: "Rental", value: r.total })),
+    ...billed.map((r) => ({ ...r, type: "Rental", value: r.total })),
   ]
+    .filter(inRange)
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5)
     .map((t) => ({
@@ -84,9 +114,9 @@ function useDashboardData() {
     year,
     totalProducts: products.length,
     totalCustomers: customers.length,
-    todaySales: rupees(sum(sales.filter((s) => s.date === today), (s) => s.total)),
+    periodSales: rupees(periodSales),
     activeRentals: active.length,
-    monthlyRevenue: rupees(thisMonth.sales + thisMonth.rentals),
+    periodRevenue: rupees(periodSales + periodRentals),
     yearRevenue: rupees(sum(revenueData, (m) => m.sales + m.rentals)),
     pendingAmount: rupees(sum(balances, (b) => b)),
     pendingCount: balances.length,
@@ -209,13 +239,16 @@ function RevenueChart({ revenueData }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const data = useDashboardData();
+  const [period, setPeriod] = useState("today");
+  const [custom, setCustom] = useState(() => periodRange("month"));
+  const data = useDashboardData(periodRange(period, custom));
+  const periodLabel = PERIODS.find((p) => p.value === period).label;
   const { lowStockProducts, transactions, upcomingReturns } = data;
 
   const statistics = [
     { title: "Total Products", value: data.totalProducts, description: "In your inventory", icon: Package, color: "blue" },
     { title: "Total Customers", value: data.totalCustomers, description: "Registered customers", icon: Users, color: "purple" },
-    { title: "Today's Sales", value: data.todaySales, description: "Invoiced today", icon: ShoppingCart, color: "green" },
+    { title: "Sales", value: data.periodSales, description: periodLabel, icon: ShoppingCart, color: "green" },
     { title: "Active Rentals", value: data.activeRentals, description: "Out now and not overdue", icon: CalendarDays, color: "orange" },
   ];
 
@@ -234,9 +267,31 @@ export default function Dashboard() {
           </p>
         </div>
 
-        <div className="hidden items-center gap-[9px] rounded-[7px] border border-slate-200 bg-white px-[13px] py-2.5 text-[10px] text-slate-500 min-[551px]:flex min-[801px]:text-xs">
+        <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-600">
           <CalendarDays size={16} />
-          <span>{data.todayLabel}</span>
+          <select
+            aria-label="Period"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value)}
+            className="h-9 rounded-[7px] border border-slate-200 bg-white px-2"
+          >
+            {PERIODS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          {period === "custom" &&
+            ["from", "to"].map((key) => (
+              <input
+                key={key}
+                type="date"
+                aria-label={`${key} date`}
+                value={custom[key]}
+                onChange={(e) => setCustom((c) => ({ ...c, [key]: e.target.value }))}
+                className="h-9 rounded-[7px] border border-slate-200 bg-white px-2"
+              />
+            ))}
         </div>
       </div>
 
@@ -286,9 +341,9 @@ export default function Dashboard() {
           </div>
 
           <div className="min-w-0">
-            <span className="block text-[11px] text-slate-500">Monthly Revenue</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.monthlyRevenue}</h3>
-            <small className="text-[10px] text-slate-400">Sales and rentals this month</small>
+            <span className="block text-[11px] text-slate-500">Revenue</span>
+            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.periodRevenue}</h3>
+            <small className="text-[10px] text-slate-400">Sales and rentals: {periodLabel}</small>
           </div>
         </div>
 
@@ -402,7 +457,7 @@ export default function Dashboard() {
       <section className={panelClass}>
         <PanelHeading
           title="Recent Transactions"
-          subtitle="Latest sales and rental transactions"
+          subtitle={`Latest sales and rentals: ${periodLabel}`}
         >
           <span className="text-[11px] font-semibold text-blue-600">
             Recent Activity

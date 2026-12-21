@@ -40,39 +40,7 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
-
-const initialStaff = [
-  {
-    id: 1,
-    name: "Rahul Sharma",
-    email: "rahul@example.com",
-    phone: "9876543210",
-    role: "Staff",
-    status: "Active",
-    joined: "2026-10-12",
-    lastActive: "Today",
-  },
-  {
-    id: 2,
-    name: "Amit Patil",
-    email: "amit@example.com",
-    phone: "9876543211",
-    role: "Staff",
-    status: "Active",
-    joined: "2026-11-05",
-    lastActive: "Today",
-  },
-  {
-    id: 3,
-    name: "Sneha Joshi",
-    email: "sneha@example.com",
-    phone: "9876543212",
-    role: "Staff",
-    status: "Inactive",
-    joined: "2026-08-20",
-    lastActive: "15 Dec 2026",
-  },
-];
+import { initialStaff } from "../../data/sampleData";
 
 const emptyForm = {
   name: "",

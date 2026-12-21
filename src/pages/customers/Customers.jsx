@@ -23,6 +23,7 @@ import {
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
+import { useCustomerTotals } from "../../data/shop";
 import { initialCustomers } from "../../data/sampleData";
 
 const emptyForm = {
@@ -93,7 +94,8 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 }
 
 export default function Customers() {
-  const [customers, setCustomers] = useStored("customers", initialCustomers);
+  const [savedCustomers, setCustomers] = useStored("customers", initialCustomers);
+  const customers = useCustomerTotals(savedCustomers);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 
