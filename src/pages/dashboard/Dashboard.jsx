@@ -14,7 +14,7 @@ import {
 
 import { useNavigate } from "react-router-dom";
 import { useStored } from "../../data/store";
-import { initialProducts, initialCustomers, initialSales, initialRentals } from "../../data/sampleData";
+import { initialProducts, initialCustomers, initialSales, initialRentals, initialPayments } from "../../data/sampleData";
 import { rentedUnits } from "../../data/shop";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -53,6 +53,7 @@ function useDashboardData({ from, to }) {
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
   const [allSales] = useStored("sales", initialSales);
+  const [payments] = useStored("payments", initialPayments);
   const [rentals] = useStored("rentals", initialRentals);
 
   const today = new Date().toLocaleDateString("en-CA");
@@ -109,7 +110,20 @@ function useDashboardData({ from, to }) {
       };
     });
 
+  // Money moved in the selected period. Cheques and "Other" are kept apart.
+  const completed = payments.filter((p) => p.status === "Completed" && inRange(p));
+  const received = completed.filter((p) => p.type === "Customer Payment");
+  const isCash = (p) => p.method === "Cash";
+  const isOther = (p) => p.method === "Cheque" || p.method === "Other";
+  const amountOf = (list) => sum(list, (p) => p.amount);
+  const refunds = completed.filter((p) => p.type === "Refund");
+
   return {
+    cashReceived: rupees(amountOf(received.filter(isCash))),
+    onlineReceived: rupees(amountOf(received.filter((p) => !isCash(p) && !isOther(p)))),
+    otherReceived: amountOf(received.filter(isOther)),
+    cashRefunded: amountOf(refunds.filter(isCash)),
+    onlineRefunded: amountOf(refunds.filter((p) => !isCash(p) && !isOther(p))),
     todayLabel: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }),
     year,
     totalProducts: products.length,
@@ -375,6 +389,29 @@ export default function Dashboard() {
           </div>
         </div>
 
+      </div>
+
+      {/* CASH AND ONLINE */}
+
+      <div className="grid grid-cols-1 gap-4 min-[551px]:grid-cols-2">
+        {[
+          { label: "Cash Received", value: data.cashReceived, refunded: data.cashRefunded, note: "Cash payments" },
+          { label: "Online Received", value: data.onlineReceived, refunded: data.onlineRefunded, note: "Online, UPI, bank and card" },
+        ].map((item) => (
+          <div key={item.label} className="rounded-[9px] border border-slate-200 bg-white p-[18px]">
+            <span className="block text-[11px] text-slate-500">{item.label}</span>
+            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{item.value}</h3>
+            <small className="text-[10px] text-slate-400">
+              {item.note}: {periodLabel}
+              {item.refunded > 0 && `. Refunded: ₹${item.refunded.toLocaleString("en-IN")}`}
+            </small>
+          </div>
+        ))}
+        {data.otherReceived > 0 && (
+          <p className="text-[11px] text-slate-500 min-[551px]:col-span-2">
+            Also received by cheque or other: ₹{data.otherReceived.toLocaleString("en-IN")}
+          </p>
+        )}
       </div>
 
       {/* REVENUE AND INVENTORY */}

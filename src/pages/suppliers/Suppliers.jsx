@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import PaySupplier from "./PaySupplier";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
   Truck,
   UserPlus,
@@ -106,6 +108,7 @@ export default function Suppliers() {
 
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [toast, setToast] = useState("");
+  const [payingSupplier, setPayingSupplier] = useState(null);
 
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -115,8 +118,11 @@ export default function Suppliers() {
     setTimeout(() => setToast(""), 2500);
   };
 
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const datedSuppliers = suppliers.filter((supplier) => inDateRange(supplier.joined, dateFilter));
+
   const filteredSuppliers = useMemo(() => {
-    return suppliers.filter((supplier) => {
+    return datedSuppliers.filter((supplier) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
@@ -133,19 +139,19 @@ export default function Suppliers() {
 
       return matchesSearch && matchesFilter;
     });
-  }, [suppliers, search, filter]);
+  }, [suppliers, search, filter, dateFilter]);
 
-  const totalPurchases = suppliers.reduce(
+  const totalPurchases = datedSuppliers.reduce(
     (sum, supplier) => sum + supplier.totalPurchases,
     0
   );
 
-  const totalAmount = suppliers.reduce(
+  const totalAmount = datedSuppliers.reduce(
     (sum, supplier) => sum + supplier.totalAmount,
     0
   );
 
-  const totalOutstanding = suppliers.reduce(
+  const totalOutstanding = datedSuppliers.reduce(
     (sum, supplier) => sum + supplier.outstanding,
     0
   );
@@ -207,7 +213,7 @@ export default function Suppliers() {
         totalAmount: 0,
         paidAmount: 0,
         outstanding: 0,
-        joined: new Date().toISOString().slice(0, 10),
+        joined: new Date().toLocaleDateString("en-CA"),
       };
 
       setSuppliers((previous) => [newSupplier, ...previous]);
@@ -321,6 +327,8 @@ export default function Suppliers() {
         </div>
       </div>
 
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
+
       {/* SUMMARY CARDS */}
 
       <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
@@ -328,7 +336,7 @@ export default function Suppliers() {
           icon={Truck}
           tone="blue"
           label="Total Suppliers"
-          value={suppliers.length}
+          value={datedSuppliers.length}
         />
         <SummaryCard
           icon={ShoppingCart}
@@ -473,6 +481,15 @@ export default function Suppliers() {
 
                   <td className={tdClass}>
                     <div className="flex items-center gap-[5px]">
+                      {supplier.outstanding > 0 && (
+                        <button
+                          className="cursor-pointer rounded-md bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700"
+                          onClick={() => setPayingSupplier(supplier)}
+                        >
+                          Pay
+                        </button>
+                      )}
+
                       <button
                         title="View supplier"
                         className={`${iconButton} hover:bg-blue-50 hover:text-blue-600`}
@@ -600,6 +617,15 @@ export default function Suppliers() {
             </div>
           </form>
         </Modal>
+      )}
+
+      {payingSupplier && (
+        <PaySupplier
+          supplier={payingSupplier}
+          setSuppliers={setSuppliers}
+          onClose={() => setPayingSupplier(null)}
+          onPaid={showToast}
+        />
       )}
 
       {/* DETAILS MODAL */}

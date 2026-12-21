@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
   Plus,
   Download,
@@ -190,6 +191,7 @@ export default function Rentals() {
   const rentable = products.filter((p) => p.type !== "Sell");
   const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [filter, setFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   // Narrows the Active list to rentals due within a number of days
@@ -202,6 +204,10 @@ export default function Rentals() {
   const [refundDeposit, setRefundDeposit] = useState(true);
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState("Cash");
+  const [cashPart, setCashPart] = useState("");
+  // Payment choice on the create form
+  const [newMethod, setNewMethod] = useState("Cash");
+  const [newCash, setNewCash] = useState("");
 
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
@@ -274,22 +280,24 @@ export default function Rentals() {
         limit === "" ||
         daysBetween(today, rental.returnDate) <= Number(limit);
 
-      return matchesSearch && matchesFilter && matchesPayment && matchesDue;
+      return matchesSearch && matchesFilter && matchesPayment && matchesDue && inDateRange(rental.date, dateFilter);
     });
-  }, [list, search, filter, paymentFilter, dueWithin, customDays, today]);
+  }, [list, search, filter, paymentFilter, dueWithin, customDays, today, dateFilter]);
+
+  const datedList = list.filter((rental) => inDateRange(rental.date, dateFilter));
 
   const countOf = (key) =>
     key === "all"
-      ? list.length
-      : list.filter((rental) => rental.booking.key === key).length;
+      ? datedList.length
+      : datedList.filter((rental) => rental.booking.key === key).length;
 
   const activeCount = countOf("active");
   const overdueCount = countOf("overdue");
   const rentalRevenue = round2(
-    list.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
+    datedList.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
   );
   const outstanding = round2(
-    list.reduce((sum, rental) => sum + rental.balance, 0)
+    datedList.reduce((sum, rental) => sum + rental.balance, 0)
   );
 
   /* ---------- form items ---------- */
@@ -347,6 +355,8 @@ export default function Rentals() {
   };
 
   const openCreate = () => {
+    setNewMethod("Cash");
+    setNewCash("");
     const { enabled, gstRate } = settings.tax;
     setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
     setEditingId(null);
@@ -492,6 +502,13 @@ export default function Rentals() {
       return;
     }
 
+    const split = newMethod === "Cash + Online" && paid > 0;
+    const cashNow = round2(newCash);
+    if (split && !(cashNow > 0 && cashNow < paid)) {
+      notify("Cash amount must be more than 0 and less than the amount paid.");
+      return;
+    }
+
     const rental = {
       id: `RNT-${Date.now()}`,
       customer: form.customer.trim(),
@@ -517,7 +534,13 @@ export default function Rentals() {
 
     setRentals((previous) => [rental, ...previous]);
     addCustomer(rental.customer, rental.phone);
-    addPayment({ party: rental.customer, reference: rental.id, transactionType: "Rental", amount: paid, date: rental.date });
+    const firstPayment = { party: rental.customer, reference: rental.id, transactionType: "Rental", date: rental.date };
+    if (split) {
+      addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
+      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
+    } else {
+      addPayment({ ...firstPayment, amount: paid, method: newMethod });
+    }
     setShowCreate(false);
     notify("Rental created successfully.");
   };
@@ -540,6 +563,12 @@ export default function Rentals() {
       return;
     }
 
+    const cash = round2(cashPart);
+    if (payMethod === "Cash + Online" && !(cash > 0 && cash < amount)) {
+      notify("Cash amount must be more than 0 and less than the amount being paid.");
+      return;
+    }
+
     setRentals((previous) =>
       previous.map((rental) =>
         rental.id === selected.id
@@ -548,7 +577,14 @@ export default function Rentals() {
       )
     );
 
-    addPayment({ party: selected.customer, reference: selected.id, transactionType: "Rental", amount, method: payMethod });
+    const entry = { party: selected.customer, reference: selected.id, transactionType: "Rental" };
+    if (payMethod === "Cash + Online") {
+      addPayment({ ...entry, amount: cash, method: "Cash" });
+      addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
+    } else {
+      addPayment({ ...entry, amount, method: payMethod });
+    }
+    setCashPart("");
     setPayAmount("");
     notify("Payment recorded.");
   };
@@ -828,6 +864,8 @@ export default function Rentals() {
           Create Rental
         </button>
       </PageHeader>
+
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
       {/* SUMMARY */}
 
@@ -1282,6 +1320,41 @@ export default function Rentals() {
                   className={formInput}
                 />
               </FormGroup>
+
+              {!editingId && (
+                <FormGroup label="Payment Method">
+                  <select
+                    value={newMethod}
+                    onChange={(event) => setNewMethod(event.target.value)}
+                    className={formInput}
+                  >
+                    {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </FormGroup>
+              )}
+
+              {!editingId && newMethod === "Cash + Online" && !(paid > 0) && (
+                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and online.</p>
+              )}
+
+              {!editingId && paid > 0 && newMethod === "Cash + Online" && (
+                <FormGroup label="Cash part (₹)">
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={newCash}
+                    onChange={(event) => setNewCash(event.target.value)}
+                    className={formInput}
+                  />
+                  <span className="text-[11px] text-slate-500">
+                    Online: {currency(Math.max(0, round2(paid - Number(newCash))))}
+                  </span>
+                </FormGroup>
+              )}
             </div>
 
             <TotalBox
@@ -1468,11 +1541,29 @@ export default function Rentals() {
                   onChange={(event) => setPayMethod(event.target.value)}
                   className={formInput}
                 >
-                  {["Cash", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                  {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
                     <option key={name}>{name}</option>
                   ))}
                 </select>
               </label>
+
+              {payMethod === "Cash + Online" && (
+                <label className="flex flex-col gap-[7px] text-[11px] font-semibold text-slate-700">
+                  Cash part (₹)
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={cashPart}
+                    onChange={(event) => setCashPart(event.target.value)}
+                    className={formInput}
+                  />
+                  <span className="font-normal text-slate-500">
+                    Online: {currency(Math.max(0, round2(Number(payAmount) - Number(cashPart))))}
+                  </span>
+                </label>
+              )}
 
               <button
                 type="submit"

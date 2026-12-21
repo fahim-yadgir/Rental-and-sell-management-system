@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
   Plus,
   Search,
@@ -48,7 +49,7 @@ const emptyForm = () => ({
   title: "",
   category: "Rent",
   amount: "",
-  date: new Date().toISOString().slice(0, 10),
+  date: new Date().toLocaleDateString("en-CA"),
   method: "Cash",
   reference: "",
   notes: "",
@@ -131,8 +132,11 @@ export default function Expenses() {
     setTimeout(() => setToast(""), 2500);
   };
 
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const datedExpenses = expenses.filter((expense) => inDateRange(expense.date, dateFilter));
+
   const filteredExpenses = useMemo(() => {
-    return expenses.filter((expense) => {
+    return datedExpenses.filter((expense) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
@@ -145,27 +149,17 @@ export default function Expenses() {
 
       return matchesSearch && matchesCategory;
     });
-  }, [expenses, search, categoryFilter]);
+  }, [expenses, search, categoryFilter, dateFilter]);
 
-  const totalExpenses = expenses.reduce(
+  const totalExpenses = datedExpenses.reduce(
     (sum, expense) => sum + Number(expense.amount),
     0
   );
 
-  const currentMonth = new Date().toISOString().slice(0, 7);
-
-  const monthlyExpenses = expenses
-    .filter((expense) => expense.date.startsWith(currentMonth))
-    .reduce((sum, expense) => sum + Number(expense.amount), 0);
-
-  const today = new Date().toISOString().slice(0, 10);
-
-  const todayExpenses = expenses
-    .filter((expense) => expense.date === today)
-    .reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const highestExpense = Math.max(0, ...datedExpenses.map((expense) => Number(expense.amount)));
 
   const averageExpense =
-    expenses.length > 0 ? totalExpenses / expenses.length : 0;
+    datedExpenses.length > 0 ? totalExpenses / datedExpenses.length : 0;
 
   const openCreate = () => {
     setEditingExpense(null);
@@ -337,6 +331,8 @@ export default function Expenses() {
         </div>
       </div>
 
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
+
       {/* SUMMARY CARDS */}
 
       <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
@@ -349,14 +345,14 @@ export default function Expenses() {
         <SummaryCard
           icon={CalendarDays}
           tone="blue"
-          label="This Month"
-          value={currency(monthlyExpenses)}
+          label="Entries"
+          value={datedExpenses.length}
         />
         <SummaryCard
           icon={TrendingDown}
           tone="green"
-          label="Today's Expenses"
-          value={currency(todayExpenses)}
+          label="Highest Expense"
+          value={currency(highestExpense)}
         />
         <SummaryCard
           icon={Receipt}

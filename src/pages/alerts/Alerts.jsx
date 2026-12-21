@@ -31,6 +31,7 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useAlerts } from "../../data/shop";
+import AlertRecord from "./AlertRecord";
 
 const categoryOptions = [
   "Rental",
@@ -420,6 +421,10 @@ export default function Alerts() {
                 </strong>
               </div>
             ))}
+          </div>
+
+          <div className="mt-4">
+            <AlertRecord reference={selectedAlert.reference} />
           </div>
 
           <div className="mt-5 flex flex-col-reverse gap-2.5 min-[481px]:flex-row min-[481px]:justify-end">

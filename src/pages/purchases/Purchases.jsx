@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
   Plus,
   Search,
@@ -29,7 +30,7 @@ const money = (amount) =>
 const emptyPurchase = () => ({
   supplier: "",
   phone: "",
-  date: new Date().toISOString().slice(0, 10),
+  date: new Date().toLocaleDateString("en-CA"),
   lines: [{ productId: "", quantity: 1, cost: "" }],
   tax: "0",
   discount: "0",
@@ -190,8 +191,11 @@ export default function Purchases() {
     closeDetails();
   };
 
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const datedPurchases = purchases.filter((purchase) => inDateRange(purchase.date, dateFilter));
+
   const filteredPurchases = useMemo(() => {
-    return purchases.filter((purchase) => {
+    return datedPurchases.filter((purchase) => {
       const matchesFilter =
         activeFilter === "All" || purchase.status === activeFilter;
 
@@ -204,21 +208,21 @@ export default function Purchases() {
 
       return matchesFilter && matchesSearch;
     });
-  }, [purchases, activeFilter, search]);
+  }, [purchases, activeFilter, search, dateFilter]);
 
-  const totalPurchase = purchases.reduce(
+  const totalPurchase = datedPurchases.reduce(
     (sum, purchase) => sum + purchase.total,
     0
   );
 
-  const totalPaid = purchases.reduce(
+  const totalPaid = datedPurchases.reduce(
     (sum, purchase) => sum + purchase.paid,
     0
   );
 
   const totalPending = totalPurchase - totalPaid;
 
-  const paidCount = purchases.filter(
+  const paidCount = datedPurchases.filter(
     (purchase) => purchase.status === "Paid"
   ).length;
 
@@ -379,6 +383,8 @@ export default function Purchases() {
         </button>
       </div>
 
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
+
       {/* SUMMARY CARDS */}
 
       <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
@@ -387,7 +393,7 @@ export default function Purchases() {
           tone="blue"
           label="Total Purchases"
           value={money(totalPurchase)}
-          hint={`${purchases.length} purchase records`}
+          hint={`${datedPurchases.length} purchase records`}
         />
         <SummaryCard
           icon={IndianRupee}
@@ -407,7 +413,7 @@ export default function Purchases() {
           icon={FileText}
           tone="blue"
           label="Total Records"
-          value={purchases.length}
+          value={datedPurchases.length}
           hint="Purchase transactions"
         />
       </div>

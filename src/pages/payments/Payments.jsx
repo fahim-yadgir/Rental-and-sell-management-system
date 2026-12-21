@@ -46,7 +46,8 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
-import { initialPayments } from "../../data/sampleData";
+import { initialPayments, initialExpenses } from "../../data/sampleData";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 
 const emptyForm = {
   party: "",
@@ -54,7 +55,7 @@ const emptyForm = {
   reference: "",
   transactionType: "Sales",
   amount: "",
-  date: new Date().toISOString().slice(0, 10),
+  date: new Date().toLocaleDateString("en-CA"),
   method: "Cash",
   status: "Completed",
   notes: "",
@@ -68,9 +69,29 @@ const currency = (amount) =>
 
 export default function Payments() {
   const [payments, setPayments] = useStored("payments", initialPayments);
+  const [expenses] = useStored("expenses", initialExpenses);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  // Expenses are read from the Expenses page, so edits and deletes there show here too
+  const allPayments = [
+    ...payments,
+    ...expenses.map((expense) => ({
+      id: expense.id,
+      party: expense.title,
+      type: "Expense",
+      reference: expense.reference || "",
+      transactionType: expense.category,
+      amount: Number(expense.amount),
+      date: expense.date,
+      method: expense.method,
+      status: "Completed",
+      notes: expense.notes || "",
+      fromExpense: true,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+  const dated = allPayments.filter((payment) => inDateRange(payment.date, dateFilter));
 
   const [showForm, setShowForm] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
@@ -85,7 +106,7 @@ export default function Payments() {
   };
 
   const filteredPayments = useMemo(() => {
-    return payments.filter((payment) => {
+    return dated.filter((payment) => {
       const query = search.toLowerCase();
 
       const matchesSearch =
@@ -101,17 +122,17 @@ export default function Payments() {
 
       return matchesSearch && matchesType && matchesStatus;
     });
-  }, [payments, search, typeFilter, statusFilter]);
+  }, [dated, search, typeFilter, statusFilter]);
 
-  const completedPayments = payments.filter(
+  const completedPayments = dated.filter(
     (payment) => payment.status === "Completed"
   );
 
-  const pendingPayments = payments.filter(
+  const pendingPayments = dated.filter(
     (payment) => payment.status === "Pending"
   );
 
-  const failedPayments = payments.filter(
+  const failedPayments = dated.filter(
     (payment) => payment.status === "Failed"
   );
 
@@ -127,6 +148,10 @@ export default function Payments() {
     .filter((payment) => payment.type === "Refund")
     .reduce((sum, payment) => sum + Number(payment.amount), 0);
 
+  const totalExpense = completedPayments
+    .filter((payment) => payment.type === "Expense")
+    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+
   const pendingAmount = pendingPayments.reduce(
     (sum, payment) => sum + Number(payment.amount),
     0
@@ -136,7 +161,7 @@ export default function Payments() {
     setEditingPayment(null);
     setForm({
       ...emptyForm,
-      date: new Date().toISOString().slice(0, 10),
+      date: new Date().toLocaleDateString("en-CA"),
     });
     setShowForm(true);
   };
@@ -285,7 +310,7 @@ export default function Payments() {
 
       <PageHeader
         title="Payments"
-        subtitle="Manage customer receipts, supplier payments and refunds."
+        subtitle="Manage customer receipts, supplier payments, refunds and expenses."
       >
         <button className={btnSecondary} onClick={exportCSV}>
           <Download size={16} />
@@ -297,6 +322,8 @@ export default function Payments() {
           Add Payment
         </button>
       </PageHeader>
+
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
       {/* SUMMARY CARDS */}
 
@@ -318,6 +345,12 @@ export default function Payments() {
           tone="red"
           label="Total Refunds"
           value={currency(totalRefunds)}
+        />
+        <SummaryCard
+          icon={Wallet}
+          tone="red"
+          label="Expenses"
+          value={currency(totalExpense)}
         />
         <SummaryCard
           icon={Clock}
@@ -376,6 +409,7 @@ export default function Payments() {
               <option value="Customer Payment">Customer Payment</option>
               <option value="Supplier Payment">Supplier Payment</option>
               <option value="Refund">Refund</option>
+              <option value="Expense">Expense</option>
             </select>
 
             <select
@@ -436,6 +470,8 @@ export default function Payments() {
                   >
                     <Eye size={15} />
                   </button>
+                  {!payment.fromExpense && (
+                    <>
                   <button
                     title="Edit"
                     className={iconButtonHover}
@@ -450,6 +486,8 @@ export default function Payments() {
                   >
                     <Trash2 size={15} />
                   </button>
+                    </>
+                  )}
                 </div>
               </td>
             </tr>
@@ -465,7 +503,7 @@ export default function Payments() {
         )}
 
         <div className={footerClass}>
-          Showing {filteredPayments.length} of {payments.length} payments
+          Showing {filteredPayments.length} of {allPayments.length} payments
         </div>
       </section>
 
@@ -556,6 +594,7 @@ export default function Payments() {
                 className={formInput}
               >
                 <option>Cash</option>
+                <option>Online</option>
                 <option>UPI</option>
                 <option>Bank Transfer</option>
                 <option>Credit Card</option>
@@ -634,13 +673,15 @@ export default function Payments() {
               Close
             </button>
 
-            <button
-              className={`${btnPrimary} w-full min-[481px]:w-auto`}
-              onClick={() => openEdit(selectedPayment)}
-            >
-              <Edit size={15} />
-              Edit Payment
-            </button>
+            {!selectedPayment.fromExpense && (
+              <button
+                className={`${btnPrimary} w-full min-[481px]:w-auto`}
+                onClick={() => openEdit(selectedPayment)}
+              >
+                <Edit size={15} />
+                Edit Payment
+              </button>
+            )}
           </div>
         </Modal>
       )}

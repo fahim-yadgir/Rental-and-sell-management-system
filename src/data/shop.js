@@ -35,7 +35,7 @@ export function useAddPayment() {
     if (!(amount > 0)) return;
     setPayments((previous) => [
       {
-        id: `PAY-${Date.now()}`,
+        id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         party,
         type,
         reference,

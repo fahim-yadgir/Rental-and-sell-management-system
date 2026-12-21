@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
   Users,
   UserPlus,
@@ -114,8 +115,11 @@ export default function Customers() {
     setTimeout(() => setToast(""), 2500);
   };
 
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const datedCustomers = customers.filter((customer) => inDateRange(customer.joined, dateFilter));
+
   const filteredCustomers = useMemo(() => {
-    return customers.filter((customer) => {
+    return datedCustomers.filter((customer) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
@@ -131,19 +135,19 @@ export default function Customers() {
 
       return matchesSearch && matchesFilter;
     });
-  }, [customers, search, filter]);
+  }, [customers, search, filter, dateFilter]);
 
-  const totalOutstanding = customers.reduce(
+  const totalOutstanding = datedCustomers.reduce(
     (sum, customer) => sum + Number(customer.outstanding || 0),
     0
   );
 
-  const totalSpent = customers.reduce(
+  const totalSpent = datedCustomers.reduce(
     (sum, customer) => sum + Number(customer.totalSpent || 0),
     0
   );
 
-  const totalOrders = customers.reduce(
+  const totalOrders = datedCustomers.reduce(
     (sum, customer) => sum + customer.totalOrders,
     0
   );
@@ -201,7 +205,7 @@ export default function Customers() {
         totalOrders: 0,
         totalSpent: 0,
         outstanding: 0,
-        joined: new Date().toISOString().slice(0, 10),
+        joined: new Date().toLocaleDateString("en-CA"),
       };
 
       setCustomers((previous) => [newCustomer, ...previous]);
@@ -310,6 +314,8 @@ export default function Customers() {
         </div>
       </div>
 
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
+
       {/* SUMMARY CARDS */}
 
       <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
@@ -317,7 +323,7 @@ export default function Customers() {
           icon={Users}
           tone="blue"
           label="Total Customers"
-          value={customers.length}
+          value={datedCustomers.length}
         />
         <SummaryCard
           icon={ShoppingBag}

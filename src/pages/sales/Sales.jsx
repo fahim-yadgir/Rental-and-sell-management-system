@@ -1,16 +1,15 @@
 import { useMemo, useState } from "react";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
+  Receipt,
   Plus,
   Download,
   Eye,
-  Printer,
   Trash2,
-  RotateCcw,
-  Receipt,
-  CalendarDays,
-  AlertTriangle,
+  Printer,
+  CheckCircle,
   AlertCircle,
-  IndianRupee,
+  ShoppingCart,
 } from "lucide-react";
 
 import {
@@ -43,27 +42,25 @@ import {
 } from "../../components/ui/common";
 import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
-import { defaultSettings, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
+import { defaultSettings, initialSales, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
 import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
 
-/* ---------- sample data ----------
-   One record per rental. The booking status (Upcoming / Active / Overdue /
-   Returned) is worked out from the dates and the `returned` flag, and the
-   payment status (Paid / Partial / Pending) from `total` and `paid`. */
+const emptyItem = {
+  productId: "",
+  name: "",
+  quantity: 1,
+  price: 0,
+};
 
-/* ---------- helpers ---------- */
-
-const localISO = (date = new Date()) =>
-  new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 10);
-
-const daysBetween = (from, to) =>
-  Math.round(
-    (new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000
-  );
-
-const plural = (count) => `${count} day${count === 1 ? "" : "s"}`;
+const emptyForm = () => ({
+  customer: "",
+  phone: "",
+  date: new Date().toLocaleDateString("en-CA"),
+  items: [{ ...emptyItem }],
+  discount: 0,
+  taxRate: 18,
+  paid: 0,
+});
 
 const currency = (amount) =>
   `₹${Number(amount || 0).toLocaleString("en-IN", {
@@ -84,212 +81,158 @@ const escapeHtml = (value) =>
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 
-const paymentFor = (total, paid) =>
+const statusFor = (total, paid) =>
   paid >= total ? "paid" : paid > 0 ? "partial" : "pending";
 
-const itemSummary = (rental) =>
-  rental.items.length === 1
-    ? rental.items[0].name
-    : `${rental.items[0].name} +${rental.items.length - 1} more`;
+const itemCount = (sale) =>
+  sale.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
-// Booking state, worked out from the dates.
-function getBooking(rental, today) {
-  if (rental.cancelled) {
-    return { key: "cancelled", label: "Cancelled", tone: "slate", hint: "", hintClass: "text-slate-400" };
-  }
-
-  if (rental.returned) {
-    return {
-      key: "returned",
-      label: "Returned",
-      tone: "slate",
-      hint: rental.returnedOn ? `on ${formatDate(rental.returnedOn)}` : "",
-      hintClass: "text-slate-400",
-    };
-  }
-
-  if (today < rental.startDate) {
-    const days = daysBetween(today, rental.startDate);
-    return {
-      key: "upcoming",
-      label: "Upcoming",
-      tone: "blue",
-      hint: `Starts in ${plural(days)}`,
-      hintClass: "text-blue-600",
-    };
-  }
-
-  if (today > rental.returnDate) {
-    const days = daysBetween(rental.returnDate, today);
-    return {
-      key: "overdue",
-      label: "Overdue",
-      tone: "red",
-      hint: `${plural(days)} late`,
-      hintClass: "text-red-600",
-    };
-  }
-
-  const left = daysBetween(today, rental.returnDate);
-  return {
-    key: "active",
-    label: "Active",
-    tone: "green",
-    hint: left === 0 ? "Due today" : `Due in ${plural(left)}`,
-    hintClass: left === 0 ? "text-amber-600" : "text-green-600",
-  };
-}
-
-const paymentTone = { paid: "green", partial: "amber", pending: "red" };
-
-const emptyItem = { productId: "", name: "", quantity: 1, rate: 0 };
-
-const DURATION_OPTIONS = [
-  { value: "1w", label: "1 week", days: 7 },
-  { value: "1m", label: "1 month", months: 1 },
-  { value: "3m", label: "3 months", months: 3 },
-  { value: "6m", label: "6 months", months: 6 },
-  { value: "12m", label: "1 year", months: 12 },
-  { value: "custom", label: "Custom (choose return date)" },
-];
-
-// Return date for a fixed duration. 31 Jan + 1 month gives the end of February.
-const endDate = (start, period) => {
-  const option = DURATION_OPTIONS.find((o) => o.value === period);
-  const [year, month, day] = start.split("-").map(Number);
-  if (option.days) return new Date(year, month - 1, day + option.days).toLocaleDateString("en-CA");
-  const lastDay = new Date(year, month - 1 + option.months + 1, 0).getDate();
-  return new Date(year, month - 1 + option.months, Math.min(day, lastDay)).toLocaleDateString("en-CA");
+const statusTone = {
+  paid: "green",
+  partial: "amber",
+  pending: "red",
+  cancelled: "slate",
 };
 
-const emptyForm = () => ({
-  period: "custom",
-  customer: "",
-  phone: "",
-  date: localISO(),
-  startDate: localISO(),
-  returnDate: "",
-  items: [{ ...emptyItem }],
-  discount: 0,
-  taxRate: 18,
-  deposit: 0,
-  paid: 0,
-});
-
-export default function Rentals() {
+export default function Sales() {
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
-  const [rentals, setRentals] = useStored("rentals", initialRentals);
-  const [today] = useState(() => localISO());
-
-  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [sales, setSales] = useStored("sales", initialSales);
+  // Same key as the Products page, so stock stays in step
+  const [products, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
+  const sellable = products.filter((p) => p.type !== "Rent");
+  const [rentals] = useStored("rentals", initialRentals);
+  const today = new Date().toLocaleDateString("en-CA");
+  // Stock minus units that are out, or booked, for rent
   const [editingId, setEditingId] = useState(null);
   const [, setPayments] = useStored("payments", initialPayments);
-  const editing = rentals.find((r) => r.id === editingId) || null;
-  const rentable = products.filter((p) => p.type !== "Sell");
-  const [settings] = useStored("settings", defaultSettings);
+  const editing = sales.find((s) => s.id === editingId) || null;
+  // Units of a product on a sale, which go back to stock if it is changed
+  const unitsOn = (sale, id) =>
+    (sale?.items ?? [])
+      .filter((item) => item.productId === id)
+      .reduce((sum, item) => sum + Number(item.quantity), 0);
+  const canSell = (p) =>
+    Math.max(0, p.quantity - rentedUnits(rentals, p.id, today, "9999-12-31", today)) +
+    unitsOn(editing, p.id);
+  const [settings, setSettings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [filter, setFilter] = useState("all");
-  const [paymentFilter, setPaymentFilter] = useState("all");
-  // Narrows the Active list to rentals due within a number of days
-  const [dueWithin, setDueWithin] = useState("all");
-  const [customDays, setCustomDays] = useState("7");
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
-  const [returnId, setReturnId] = useState(null);
-  const [refundDeposit, setRefundDeposit] = useState(true);
   const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("Cash");
+  const [cashPart, setCashPart] = useState("");
+  // Payment choice on the create form
+  const [newMethod, setNewMethod] = useState("Cash");
+  const [newCash, setNewCash] = useState("");
 
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
+
+  const selectedSale = sales.find((sale) => sale.id === selectedId) || null;
+
+  // Only sales made in the app are linked to stock
+  const canCancel =
+    selectedSale &&
+    selectedSale.status !== "cancelled" &&
+    selectedSale.items.every((item) => item.productId);
+
+  const deleteSale = (sale) => {
+    if (!window.confirm(`Delete ${sale.id}? Its payment entries are removed too. This cannot be undone.`)) return;
+    if (sale.status !== "cancelled") {
+      setProducts((previous) =>
+        previous.map((p) => ({ ...p, quantity: p.quantity + unitsOn(sale, p.id) }))
+      );
+    }
+    setPayments((previous) => previous.filter((x) => x.reference !== sale.id));
+    setSales((previous) => previous.filter((s) => s.id !== sale.id));
+    setSelectedId(null);
+    return true;
+  };
+
+  const cancelSale = (sale) => {
+    const refund = sale.paid > 0 ? ` Record a refund of ₹${sale.paid} to ${sale.customer}.` : "";
+    if (!window.confirm(`Cancel ${sale.id}? Stock will be returned.${refund}`)) return;
+
+    setSales((previous) =>
+      previous.map((s) => (s.id === sale.id ? { ...s, status: "cancelled" } : s))
+    );
+    setProducts((previous) =>
+      previous.map((p) => ({
+        ...p,
+        quantity:
+          p.quantity +
+          sale.items
+            .filter((item) => item.productId === p.id)
+            .reduce((sum, item) => sum + Number(item.quantity), 0),
+      }))
+    );
+    addPayment({
+      party: sale.customer,
+      reference: sale.id,
+      transactionType: "Sales",
+      type: "Refund",
+      amount: sale.paid,
+      notes: "Sale cancelled",
+    });
+    return true;
+  };
 
   const notify = (message) => {
     setToast(message);
     setTimeout(() => setToast(""), 2500);
   };
 
-  // Every rental plus its derived booking / payment state.
-  const list = useMemo(
-    () =>
-      rentals.map((rental) => ({
-        ...rental,
-        booking: getBooking(rental, today),
-        payment: paymentFor(rental.total, rental.paid),
-        balance: rental.cancelled ? 0 : round2(rental.total - rental.paid),
-      })),
-    [rentals, today]
-  );
-
-  const selected = list.find((rental) => rental.id === selectedId) || null;
-  const returning = list.find((rental) => rental.id === returnId) || null;
-
   /* ---------- create-form totals ---------- */
-
-  const duration = Math.max(
-    1,
-    form.returnDate ? daysBetween(form.startDate, form.returnDate) : 1
-  );
 
   const subtotal = round2(
     form.items.reduce(
       (sum, item) =>
-        sum +
-        Number(item.quantity || 0) * Number(item.rate || 0) * duration,
+        sum + Number(item.quantity || 0) * Number(item.price || 0),
       0
     )
   );
 
-  const discount = Math.min(subtotal, Math.max(0, Number(form.discount || 0)));
+  const discount = Math.min(
+    subtotal,
+    Math.max(0, Number(form.discount || 0))
+  );
+
   const taxableAmount = Math.max(0, subtotal - discount);
   const tax = round2((taxableAmount * Number(form.taxRate || 0)) / 100);
-  const deposit = Math.max(0, Number(form.deposit || 0));
-  const total = round2(taxableAmount + tax + deposit);
+  const total = round2(taxableAmount + tax);
   const paid = Math.min(total, Math.max(0, Number(form.paid || 0)));
   const balance = Math.max(0, round2(total - paid));
 
   /* ---------- list + summary ---------- */
 
-  const filteredRentals = useMemo(() => {
+  const filteredSales = useMemo(() => {
     const query = search.toLowerCase();
 
-    return list.filter((rental) => {
+    return sales.filter((sale) => {
       const matchesSearch =
-        rental.id.toLowerCase().includes(query) ||
-        rental.customer.toLowerCase().includes(query) ||
-        rental.phone.includes(query) ||
-        rental.items.some((item) => item.name.toLowerCase().includes(query));
+        sale.id.toLowerCase().includes(query) ||
+        sale.customer.toLowerCase().includes(query) ||
+        sale.phone.includes(query);
 
-      const matchesFilter = filter === "all" || rental.booking.key === filter;
+      const matchesFilter = filter === "all" || sale.status === filter;
 
-      const matchesPayment =
-        paymentFilter === "all" || rental.payment === paymentFilter;
-
-      const limit = dueWithin === "custom" ? customDays : dueWithin;
-      const matchesDue =
-        filter !== "active" ||
-        limit === "all" ||
-        limit === "" ||
-        daysBetween(today, rental.returnDate) <= Number(limit);
-
-      return matchesSearch && matchesFilter && matchesPayment && matchesDue;
+      return matchesSearch && matchesFilter && inDateRange(sale.date, dateFilter);
     });
-  }, [list, search, filter, paymentFilter, dueWithin, customDays, today]);
+  }, [sales, search, filter, dateFilter]);
 
-  const countOf = (key) =>
-    key === "all"
-      ? list.length
-      : list.filter((rental) => rental.booking.key === key).length;
+  // Cancelled invoices do not count towards totals.
+  const datedSales = sales.filter((sale) => inDateRange(sale.date, dateFilter));
+  const liveSales = datedSales.filter((sale) => sale.status !== "cancelled");
 
-  const activeCount = countOf("active");
-  const overdueCount = countOf("overdue");
-  const rentalRevenue = round2(
-    list.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
-  );
-  const outstanding = round2(
-    list.reduce((sum, rental) => sum + rental.balance, 0)
-  );
+  const totalBilled = liveSales.reduce((sum, sale) => sum + sale.total, 0);
+  const totalCollected = liveSales.reduce((sum, sale) => sum + sale.paid, 0);
+  const totalDue = round2(totalBilled - totalCollected);
+  const paidCount = datedSales.filter((sale) => sale.status === "paid").length;
 
   /* ---------- form items ---------- */
 
@@ -309,24 +252,20 @@ export default function Rentals() {
     }));
   };
 
-  // Units not booked by anyone else for the chosen dates
-  const freeUnits = (product) => {
-    const to = form.returnDate > form.startDate ? form.returnDate : form.startDate;
-    return Math.max(0, product.quantity - rentedUnits(rentals.filter((r) => r.id !== editingId), product.id, form.startDate, to, today));
-  };
-
+  // Picking a product fills in its name and selling price
   const chooseProduct = (index, productId) => {
     const product = products.find((p) => p.id === productId);
     setForm((previous) => ({
       ...previous,
       items: previous.items.map((item, i) =>
         i === index
-          ? { ...item, productId, name: product?.name ?? "", rate: product?.rentalPrice ?? 0 }
+          ? { ...item, productId, name: product?.name ?? "", price: product?.sellingPrice ?? 0 }
           : item
       ),
     }));
   };
 
+  // Picking a saved customer fills in their phone number
   const chooseCustomer = (event) => {
     const name = event.target.value;
     const match = customers.find((c) => c.name === name);
@@ -335,7 +274,7 @@ export default function Rentals() {
 
   const removeItem = (index) => {
     if (form.items.length === 1) {
-      notify("At least one rental item is required.");
+      notify("At least one item is required.");
       return;
     }
 
@@ -346,69 +285,37 @@ export default function Rentals() {
   };
 
   const openCreate = () => {
+    setNewMethod("Cash");
+    setNewCash("");
     const { enabled, gstRate } = settings.tax;
     setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
     setEditingId(null);
     setShowCreate(true);
   };
 
-  const openEdit = (rental) => {
-    const net = rental.subtotal - rental.discount;
+  const openEdit = (sale) => {
     setForm({
       ...emptyForm(),
-      customer: rental.customer,
-      phone: rental.phone,
-      date: rental.date,
-      startDate: rental.startDate,
-      returnDate: rental.returnDate,
-      items: rental.items.map((item) => ({ ...item })),
-      discount: rental.discount,
-      taxRate: net > 0 ? Math.round((rental.tax / net) * 10000) / 100 : 0,
-      deposit: rental.deposit,
-      paid: rental.paid,
+      customer: sale.customer,
+      phone: sale.phone,
+      date: sale.date,
+      items: sale.items.map((item) => ({ ...item })),
+      discount: sale.discount,
+      taxRate:
+        sale.subtotal > sale.discount
+          ? Math.round((sale.tax / (sale.subtotal - sale.discount)) * 10000) / 100
+          : 0,
+      paid: sale.paid,
     });
-    setEditingId(rental.id);
+    setEditingId(sale.id);
     setShowCreate(true);
   };
 
-  // Money paid on a cancelled rental is recorded as refunded
-  const cancelRental = (rental) => {
-    const refund = rental.paid > 0 ? ` A refund of ₹${rental.paid} will be recorded.` : "";
-    if (!window.confirm(`Cancel ${rental.id}?${refund}`)) return;
-    setRentals((previous) =>
-      previous.map((r) =>
-        r.id === rental.id ? { ...r, cancelled: true, returned: true, returnedOn: today } : r
-      )
-    );
-    addPayment({
-      party: rental.customer,
-      reference: rental.id,
-      transactionType: "Rental",
-      type: "Refund",
-      amount: rental.paid,
-      notes: "Rental cancelled",
-    });
-    return true;
-  };
-
-  const deleteRental = (rental) => {
-    if (!window.confirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
-    setPayments((previous) => previous.filter((x) => x.reference !== rental.id));
-    setRentals((previous) => previous.filter((r) => r.id !== rental.id));
-    setSelectedId(null);
-    return true;
-  };
-
-  const createRental = (event) => {
+  const createSale = (event) => {
     event.preventDefault();
 
     if (!form.customer.trim() || !form.phone.trim()) {
       notify("Customer name and phone are required.");
-      return;
-    }
-
-    if (!form.returnDate || form.returnDate < form.startDate) {
-      notify("Please select a valid return date.");
       return;
     }
 
@@ -417,10 +324,10 @@ export default function Rentals() {
         (item) =>
           !item.name.trim() ||
           Number(item.quantity) <= 0 ||
-          Number(item.rate) < 0
+          Number(item.price) < 0
       )
     ) {
-      notify("Please enter valid rental items.");
+      notify("Please enter valid invoice items.");
       return;
     }
 
@@ -429,29 +336,16 @@ export default function Rentals() {
       return;
     }
 
-    if (
-      Number(form.deposit) < 0 ||
-      Number(form.discount) < 0 ||
-      Number(form.paid) < 0 ||
-      Number(form.taxRate) < 0
-    ) {
-      notify("Amounts cannot be negative.");
-      return;
-    }
-
-    const wanted = {};
+    // Total per product, in case it was added on two lines
+    const sold = {};
     form.items.forEach((item) => {
-      wanted[item.productId] = (wanted[item.productId] || 0) + Number(item.quantity);
+      sold[item.productId] = (sold[item.productId] || 0) + Number(item.quantity);
     });
 
-    for (const [id, quantity] of Object.entries(wanted)) {
+    for (const [id, quantity] of Object.entries(sold)) {
       const product = products.find((p) => p.id === id);
-      if (!product) {
-        notify("Choose a product for each item.");
-        return;
-      }
-      if (quantity > freeUnits(product)) {
-        notify(`Only ${freeUnits(product)} of ${product.name} free for these dates.`);
+      if (!product || quantity > canSell(product)) {
+        notify(product ? `Only ${canSell(product)} of ${product.name} available to sell.` : "Choose a product for each item.");
         return;
       }
     }
@@ -466,67 +360,92 @@ export default function Rentals() {
         customer: form.customer.trim(),
         phone: form.phone.trim(),
         date: form.date,
-        startDate: form.startDate,
-        returnDate: form.returnDate,
-        duration,
         items: form.items.map((item) => ({
           ...item,
           quantity: Number(item.quantity),
-          rate: Number(item.rate),
+          price: Number(item.price),
         })),
         subtotal,
         discount,
         tax,
-        deposit,
         total,
+        status: statusFor(total, editing.paid),
       };
-      setRentals((previous) => previous.map((r) => (r.id === updated.id ? updated : r)));
+      setSales((previous) => previous.map((s) => (s.id === updated.id ? updated : s)));
+      setProducts((previous) =>
+        previous.map((p) => ({
+          ...p,
+          quantity: p.quantity + unitsOn(editing, p.id) - (sold[p.id] || 0),
+        }))
+      );
       setPayments((previous) =>
         previous.map((x) => (x.reference === updated.id ? { ...x, party: updated.customer } : x))
       );
       addCustomer(updated.customer, updated.phone);
       setShowCreate(false);
       setEditingId(null);
-      notify("Rental updated.");
+      notify("Sale updated.");
       return;
     }
 
-    const rental = {
-      id: `RNT-${Date.now()}`,
+    const split = newMethod === "Cash + Online" && paid > 0;
+    const cashNow = round2(newCash);
+    if (split && !(cashNow > 0 && cashNow < paid)) {
+      notify("Cash amount must be more than 0 and less than the amount paid.");
+      return;
+    }
+
+    // Next number from Settings, skipping any already used
+    let number = Number(settings.invoice.nextNumber) || 1;
+    const invoiceId = () => `${settings.invoice.prefix}-${number}`;
+    while (sales.some((s) => s.id === invoiceId())) number += 1;
+
+    const newSale = {
+      id: invoiceId(),
       customer: form.customer.trim(),
       phone: form.phone.trim(),
       date: form.date,
-      startDate: form.startDate,
-      returnDate: form.returnDate,
-      duration,
       items: form.items.map((item) => ({
-        productId: item.productId,
+        ...item,
         name: item.name.trim(),
         quantity: Number(item.quantity),
-        rate: Number(item.rate),
+        price: Number(item.price),
       })),
       subtotal,
       discount,
       tax,
-      deposit,
       total,
       paid,
-      returned: false,
+      status: statusFor(total, paid),
     };
 
-    setRentals((previous) => [rental, ...previous]);
-    addCustomer(rental.customer, rental.phone);
-    addPayment({ party: rental.customer, reference: rental.id, transactionType: "Rental", amount: paid, date: rental.date });
+    setSales((previous) => [newSale, ...previous]);
+    addCustomer(newSale.customer, newSale.phone);
+    setSettings((previous) => ({
+      ...previous,
+      invoice: { ...previous.invoice, nextNumber: String(number + 1) },
+    }));
+    const firstPayment = { party: newSale.customer, reference: newSale.id, transactionType: "Sales", date: newSale.date };
+    if (split) {
+      addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
+      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
+    } else {
+      addPayment({ ...firstPayment, amount: paid, method: newMethod });
+    }
+    setProducts((previous) =>
+      previous.map((p) => (sold[p.id] ? { ...p, quantity: p.quantity - sold[p.id] } : p))
+    );
     setShowCreate(false);
-    notify("Rental created successfully.");
+    notify("Sale created successfully.");
   };
 
-  /* ---------- payments and returns ---------- */
+  /* ---------- record a payment on an existing sale ---------- */
 
   const recordPayment = (event) => {
     event.preventDefault();
-    if (!selected) return;
+    if (!selectedSale) return;
 
+    const balanceDue = round2(selectedSale.total - selectedSale.paid);
     const amount = round2(payAmount);
 
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -534,113 +453,69 @@ export default function Rentals() {
       return;
     }
 
-    if (amount > selected.balance) {
-      notify(`Payment cannot be more than the balance due (${currency(selected.balance)}).`);
+    if (amount > balanceDue) {
+      notify(`Payment cannot be more than the balance due (${currency(balanceDue)}).`);
       return;
     }
 
-    setRentals((previous) =>
-      previous.map((rental) =>
-        rental.id === selected.id
-          ? { ...rental, paid: round2(rental.paid + amount) }
-          : rental
-      )
+    const cash = round2(cashPart);
+    if (payMethod === "Cash + Online" && !(cash > 0 && cash < amount)) {
+      notify("Cash amount must be more than 0 and less than the amount being paid.");
+      return;
+    }
+
+    setSales((previous) =>
+      previous.map((sale) => {
+        if (sale.id !== selectedSale.id) return sale;
+
+        const newPaid = round2(sale.paid + amount);
+        return { ...sale, paid: newPaid, status: statusFor(sale.total, newPaid) };
+      })
     );
 
-    addPayment({ party: selected.customer, reference: selected.id, transactionType: "Rental", amount });
+    const entry = { party: selectedSale.customer, reference: selectedSale.id, transactionType: "Sales" };
+    if (payMethod === "Cash + Online") {
+      addPayment({ ...entry, amount: cash, method: "Cash" });
+      addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
+    } else {
+      addPayment({ ...entry, amount, method: payMethod });
+    }
+    setCashPart("");
     setPayAmount("");
     notify("Payment recorded.");
-  };
-
-  // Late fee typed by hand; null means use the amount worked out from Settings
-  const [feeOverride, setFeeOverride] = useState(null);
-
-  const daysLate = returning
-    ? Math.max(0, Math.round((new Date(today) - new Date(returning.returnDate)) / 86400000))
-    : 0;
-  const chargedDays = Math.max(0, daysLate - (Number(settings.rental.gracePeriod) || 0));
-  const suggestedFee = chargedDays * (Number(settings.rental.lateFee) || 0);
-  const lateFee = Math.max(0, Number(feeOverride ?? suggestedFee) || 0);
-
-  const openReturn = (rental) => {
-    setFeeOverride(null);
-    setReturnId(rental.id);
-    setRefundDeposit(true);
-  };
-
-  const confirmReturn = () => {
-    if (!returning) return;
-
-    setRentals((previous) =>
-      previous.map((rental) =>
-        rental.id === returning.id
-          ? {
-              ...rental,
-              returned: true,
-              returnedOn: today,
-              lateFee,
-              total: round2(rental.total + lateFee),
-              depositRefunded: rental.deposit > 0 ? refundDeposit : false,
-            }
-          : rental
-      )
-    );
-
-    if (refundDeposit) {
-      addPayment({
-        party: returning.customer,
-        reference: returning.id,
-        transactionType: "Rental",
-        type: "Refund",
-        amount: Math.min(returning.deposit, returning.paid),
-        notes: "Security deposit refund",
-      });
-    }
-    setReturnId(null);
-    notify("Rental marked as returned.");
   };
 
   /* ---------- export + print ---------- */
 
   const exportCSV = () => {
     const headers = [
-      "Rental ID",
+      "Invoice ID",
       "Customer",
       "Phone",
-      "Invoice Date",
-      "Start Date",
-      "Return Date",
-      "Days",
+      "Date",
       "Items",
       "Subtotal",
       "Discount",
       "Tax",
-      "Security Deposit",
       "Total",
       "Paid",
       "Balance",
-      "Rental Status",
-      "Payment Status",
+      "Status",
     ];
 
-    const rows = filteredRentals.map((rental) => [
-      rental.id,
-      rental.customer,
-      rental.phone,
-      rental.date,
-      rental.startDate,
-      rental.returnDate,
-      rental.duration,
-      rental.items.map((item) => `${item.name} x${item.quantity}`).join("; "),
-      rental.subtotal,
-      rental.discount,
-      rental.tax,
-      rental.deposit,
-      rental.total,
-      rental.paid,
-      rental.balance,
-      rental.booking.label,
-      rental.payment,
+    const rows = filteredSales.map((sale) => [
+      sale.id,
+      sale.customer,
+      sale.phone,
+      sale.date,
+      itemCount(sale),
+      sale.subtotal,
+      sale.discount,
+      sale.tax,
+      sale.total,
+      sale.paid,
+      sale.status === "cancelled" ? 0 : round2(sale.total - sale.paid),
+      sale.status,
     ]);
 
     const csv = [headers, ...rows]
@@ -656,14 +531,14 @@ export default function Rentals() {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "rentals.csv";
+    link.download = "sales.csv";
     link.click();
 
     URL.revokeObjectURL(url);
-    notify("Rental report exported.");
+    notify("Sales report exported.");
   };
 
-  const printInvoice = (rental) => {
+  const printInvoice = (sale) => {
     const printWindow = window.open("", "_blank");
 
     if (!printWindow) {
@@ -671,14 +546,14 @@ export default function Rentals() {
       return;
     }
 
-    const itemRows = rental.items
+    const itemRows = sale.items
       .map(
         (item) => `
           <tr>
             <td>${escapeHtml(item.name)}</td>
             <td>${item.quantity}</td>
-            <td>${currency(item.rate)}</td>
-            <td>${currency(item.quantity * item.rate * rental.duration)}</td>
+            <td>${currency(item.price)}</td>
+            <td>${currency(item.quantity * item.price)}</td>
           </tr>
         `
       )
@@ -688,7 +563,7 @@ export default function Rentals() {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>${escapeHtml(rental.id)}</title>
+          <title>${escapeHtml(sale.id)}</title>
           <style>
             body {
               font-family: Arial, sans-serif;
@@ -733,31 +608,27 @@ export default function Rentals() {
         </head>
         <body>
           ${billHeader(settings, escapeHtml)}
-          <h1>RENTAL INVOICE</h1>
-          <p class="muted">Rental: ${escapeHtml(rental.id)}</p>
+          <h1>SALES INVOICE</h1>
+          <p class="muted">Invoice: ${escapeHtml(sale.id)}</p>
 
           <div class="details">
             <div>
-              <strong>Customer</strong>
-              <p>${escapeHtml(rental.customer)}</p>
-              <p>${escapeHtml(rental.phone)}</p>
+              <strong>Bill To</strong>
+              <p>${escapeHtml(sale.customer)}</p>
+              <p>${escapeHtml(sale.phone)}</p>
             </div>
-
             <div>
               <strong>Invoice Date</strong>
-              <p>${formatDate(rental.date)}</p>
-              <strong>Rental Period</strong>
-              <p>${formatDate(rental.startDate)} to ${formatDate(rental.returnDate)}</p>
-              <p>Duration: ${plural(rental.duration)}</p>
+              <p>${formatDate(sale.date)}</p>
             </div>
           </div>
 
           <table>
             <thead>
               <tr>
-                <th>Rental Item</th>
-                <th>Qty</th>
-                <th>Daily Rate</th>
+                <th>Product</th>
+                <th>Quantity</th>
+                <th>Price</th>
                 <th>Amount</th>
               </tr>
             </thead>
@@ -765,14 +636,12 @@ export default function Rentals() {
           </table>
 
           <div class="totals">
-            <div><span>Subtotal</span><strong>${currency(rental.subtotal)}</strong></div>
-            <div><span>Discount</span><strong>${currency(rental.discount)}</strong></div>
-            <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(rental.tax)}</strong></div>
-            <div><span>Security Deposit</span><strong>${currency(rental.deposit)}</strong></div>
-            ${rental.lateFee ? `<div><span>Late Fee</span><strong>${currency(rental.lateFee)}</strong></div>` : ""}
-            <div class="grand"><span>Total</span><strong>${currency(rental.total)}</strong></div>
-            <div><span>Paid</span><strong>${currency(rental.paid)}</strong></div>
-            <div><span>Balance</span><strong>${currency(round2(rental.total - rental.paid))}</strong></div>
+            <div><span>Subtotal</span><strong>${currency(sale.subtotal)}</strong></div>
+            <div><span>Discount</span><strong>${currency(sale.discount)}</strong></div>
+            <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(sale.tax)}</strong></div>
+            <div class="grand"><span>Total</span><strong>${currency(sale.total)}</strong></div>
+            <div><span>Paid</span><strong>${currency(sale.paid)}</strong></div>
+            <div><span>Balance</span><strong>${currency(round2(sale.total - sale.paid))}</strong></div>
           </div>
 
           <p style="margin-top:45px;text-align:center">
@@ -792,20 +661,17 @@ export default function Rentals() {
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
 
-  // A fixed duration fills in the return date; Custom leaves it to the user
-  const setDates = (changes) =>
-    setForm((current) => {
-      const next = { ...current, ...changes };
-      if (next.period !== "custom" && next.startDate) {
-        next.returnDate = endDate(next.startDate, next.period);
-      }
-      return next;
-    });
-
   const closeDetails = () => {
     setSelectedId(null);
     setPayAmount("");
   };
+
+  const selectedBalance = selectedSale
+    ? round2(selectedSale.total - selectedSale.paid)
+    : 0;
+
+  const canCollect =
+    selectedSale && selectedSale.status !== "cancelled" && selectedBalance > 0;
 
   return (
     <div className={pageStack}>
@@ -814,8 +680,8 @@ export default function Rentals() {
       {/* HEADER */}
 
       <PageHeader
-        title="Rentals"
-        subtitle="Manage bookings, returns, invoices and rental payments."
+        title="Sales"
+        subtitle="Create invoices, track payments and print bills."
       >
         <button className={btnSecondary} onClick={exportCSV}>
           <Download size={16} />
@@ -824,182 +690,134 @@ export default function Rentals() {
 
         <button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
-          Create Rental
+          Create Sale
         </button>
       </PageHeader>
 
-      {/* SUMMARY */}
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
+
+      {/* SUMMARY CARDS */}
 
       <SummaryGrid>
         <SummaryCard
-          icon={CalendarDays}
-          tone="green"
-          label="Active Rentals"
-          value={activeCount}
-          hint="Currently rented out"
-        />
-        <SummaryCard
-          icon={AlertTriangle}
-          tone="red"
-          label="Overdue Returns"
-          value={overdueCount}
-          hint="Past their return date"
-        />
-        <SummaryCard
-          icon={IndianRupee}
+          icon={ShoppingCart}
           tone="blue"
-          label="Rental Revenue"
-          value={currency(rentalRevenue)}
-          hint="Billed, excluding deposits"
+          label="Total Sales"
+          value={currency(totalBilled)}
+          hint={`${liveSales.length} active invoices`}
+        />
+        <SummaryCard
+          icon={CheckCircle}
+          tone="green"
+          label="Amount Collected"
+          value={currency(totalCollected)}
+          hint={`${paidCount} fully paid`}
         />
         <SummaryCard
           icon={AlertCircle}
           tone="red"
           label="Outstanding"
-          value={currency(outstanding)}
+          value={currency(totalDue)}
           hint="Balance still to collect"
+        />
+        <SummaryCard
+          icon={Receipt}
+          tone="blue"
+          label="Total Invoices"
+          value={datedSales.length}
+          hint="Including cancelled"
         />
       </SummaryGrid>
 
-      {/* RENTAL LIST */}
+      {/* SALES TABLE */}
 
       <section className={panelClass}>
         <PanelHeading
-          title="All Rentals"
-          subtitle="Bookings, returns and payments in one place."
+          title="All Sales"
+          subtitle="Invoices, payments and balances in one place."
         />
 
         <div className={toolbarClass}>
           <SearchBox
             value={search}
             onChange={setSearch}
-            placeholder="Search rental, customer, phone or item..."
+            placeholder="Search invoice, customer or phone..."
             width={300}
           />
 
           <FilterTabs
             items={[
-              { label: `All (${countOf("all")})`, value: "all" },
-              { label: `Upcoming (${countOf("upcoming")})`, value: "upcoming" },
-              { label: `Active (${countOf("active")})`, value: "active" },
-              { label: `Overdue (${countOf("overdue")})`, value: "overdue" },
-              { label: `Returned (${countOf("returned")})`, value: "returned" },
+              { label: "All", value: "all" },
+              { label: "Paid", value: "paid" },
+              { label: "Partial", value: "partial" },
+              { label: "Pending", value: "pending" },
+              { label: "Cancelled", value: "cancelled" },
             ]}
             value={filter}
             onChange={setFilter}
           />
-
-          {filter === "active" && (
-            <>
-              <select
-                value={dueWithin}
-                onChange={(event) => setDueWithin(event.target.value)}
-                className={`${formInput} min-[701px]:w-44`}
-                aria-label="Days remaining"
-              >
-                <option value="all">Any days remaining</option>
-                <option value="1">Within 1 day</option>
-                <option value="3">Within 3 days</option>
-                <option value="7">Within 7 days</option>
-                <option value="custom">Custom</option>
-              </select>
-              {dueWithin === "custom" && (
-                <input
-                  type="number"
-                  min="0"
-                  value={customDays}
-                  onChange={(event) => setCustomDays(event.target.value)}
-                  className={`${formInput} min-[701px]:w-24`}
-                  aria-label="Custom number of days"
-                  placeholder="Days"
-                />
-              )}
-            </>
-          )}
-
-          <select
-            value={paymentFilter}
-            onChange={(event) => setPaymentFilter(event.target.value)}
-            className={`${formInput} min-[701px]:w-40`}
-            aria-label="Payment status"
-          >
-            <option value="all">All payments</option>
-            <option value="paid">Paid</option>
-            <option value="partial">Partial</option>
-            <option value="pending">Pending</option>
-          </select>
         </div>
 
         <TableWrap
-          minWidth={1100}
+          minWidth={980}
           headings={[
-            "Rental",
+            "Invoice",
             "Customer",
-            "Rental Period",
+            "Date",
             "Items",
             "Total",
+            "Paid",
             "Balance",
             "Status",
-            "Payment",
             "Actions",
           ]}
         >
-          {filteredRentals.map((rental) => (
-            <tr key={rental.id} className={rowClass}>
+          {filteredSales.map((sale) => (
+            <tr key={sale.id} className={rowClass}>
               <td className={`${tdClass} font-bold text-blue-600`}>
-                {rental.id}
+                {sale.id}
               </td>
-
               <td className={`${tdClass} font-semibold text-slate-800`}>
-                {rental.customer}
+                {sale.customer}
               </td>
-
-              <td className={tdClass}>
-                <div className="flex flex-col gap-[3px] text-slate-600">
-                  <span>{formatDate(rental.startDate)}</span>
-                  <span className="text-[11px] text-slate-400">
-                    to {formatDate(rental.returnDate)} · {plural(rental.duration)}
-                  </span>
-                </div>
-              </td>
-
               <td className={`${tdClass} text-slate-600`}>
-                {itemSummary(rental)}
+                {formatDate(sale.date)}
               </td>
-
+              <td className={`${tdClass} text-slate-600`}>{itemCount(sale)}</td>
               <td className={`${tdClass} font-bold text-slate-800`}>
-                {currency(rental.total)}
+                {currency(sale.total)}
               </td>
-
+              <td className={`${tdClass} font-semibold text-green-600`}>
+                {currency(sale.paid)}
+              </td>
               <td className={`${tdClass} font-semibold text-red-600`}>
-                {currency(rental.balance)}
-              </td>
-
-              <td className={tdClass}>
-                <StatusBadge tone={rental.booking.tone}>
-                  {rental.booking.label}
-                </StatusBadge>
-                {rental.booking.hint && (
-                  <p
-                    className={`mt-1 text-[11px] font-medium ${rental.booking.hintClass}`}
-                  >
-                    {rental.booking.hint}
-                  </p>
+                {sale.status === "cancelled"
+                  ? "—"
+                  : currency(round2(sale.total - sale.paid))}
+                {sale.status !== "cancelled" && sale.total - sale.paid > 0.005 && (
+                    <button
+                      type="button"
+                      className="ml-2 cursor-pointer rounded-md border-0 bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
+                      onClick={() => {
+                        setSelectedId(sale.id);
+                        setPayAmount("");
+                      }}
+                    >
+                      Pay
+                    </button>
                 )}
               </td>
-
               <td className={tdClass}>
-                <StatusBadge tone={paymentTone[rental.payment]}>
-                  <span className="capitalize">{rental.payment}</span>
+                <StatusBadge tone={statusTone[sale.status] || "slate"}>
+                  <span className="capitalize">{sale.status}</span>
                 </StatusBadge>
               </td>
-
               <td className={tdClass}>
                 <div className="flex items-center gap-1.5">
                   <button
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-blue-50 px-3 text-[11px] font-semibold text-blue-600 transition duration-200 hover:bg-blue-600 hover:text-white"
                     onClick={() => {
-                      setSelectedId(rental.id);
+                      setSelectedId(sale.id);
                       setPayAmount("");
                     }}
                   >
@@ -1009,13 +827,13 @@ export default function Rentals() {
 
                   <button
                     className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
-                    title={rental.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
-                    disabled={rental.returned || !rental.items.every((item) => item.productId)}
-                    onClick={() => openEdit(rental)}
+                    title={sale.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
+                    disabled={sale.status === "cancelled" || !sale.items.every((item) => item.productId)}
+                    onClick={() => openEdit(sale)}
                   >
                     <EditIcon size={15} />
                   </button>
-                  <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
+                  <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteSale(sale)}>
                     <DeleteIcon size={15} />
                   </button>
                 </div>
@@ -1024,45 +842,45 @@ export default function Rentals() {
           ))}
         </TableWrap>
 
-        {filteredRentals.length === 0 && (
+        {filteredSales.length === 0 && (
           <EmptyState
             icon={Receipt}
-            title="No rentals found"
-            text="Try changing your search or filters."
+            title="No sales found"
+            text="Try changing your search or filter."
           />
         )}
 
         <div className={footerClass}>
-          Showing {filteredRentals.length} of {list.length} rentals
+          Showing {filteredSales.length} of {sales.length} sales
         </div>
       </section>
 
-      {/* CREATE RENTAL MODAL */}
+      {/* CREATE SALE MODAL */}
 
       {showCreate && (
         <Modal
-          title={editingId ? "Edit Rental" : "Create Rental"}
-          subtitle="Enter booking, product and payment details."
+          title={editingId ? "Edit Sale" : "Create Sale"}
+          subtitle="Enter customer, product and payment information."
           size="lg"
           closeOnBackdrop={false}
           onClose={() => setShowCreate(false)}
         >
           <form
             className="grid grid-cols-1 gap-4 min-[481px]:grid-cols-2"
-            onSubmit={createRental}
+            onSubmit={createSale}
           >
             <FormGroup label="Customer Name *">
               <input
                 required
                 value={form.customer}
                 onChange={chooseCustomer}
-                list="rental-customers"
+                list="sale-customers"
                 placeholder="Choose or type a customer"
                 className={formInput}
               />
             </FormGroup>
 
-            <datalist id="rental-customers">
+            <datalist id="sale-customers">
               {customers.map((c) => (
                 <option key={c.id} value={c.name} />
               ))}
@@ -1073,7 +891,7 @@ export default function Rentals() {
                 required
                 value={form.phone}
                 onChange={setField("phone")}
-                placeholder="Customer phone"
+                placeholder="Enter phone number"
                 className={formInput}
               />
             </FormGroup>
@@ -1088,55 +906,11 @@ export default function Rentals() {
               />
             </FormGroup>
 
-            <FormGroup label="Rental Duration *">
-              <select
-                value={form.period}
-                onChange={(event) => setDates({ period: event.target.value })}
-                className={formInput}
-              >
-                {DURATION_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </FormGroup>
-
-            <FormGroup label="Rental Start Date *">
-              <input
-                required
-                type="date"
-                value={form.startDate}
-                onChange={(event) => setDates({ startDate: event.target.value })}
-                className={formInput}
-              />
-            </FormGroup>
-
-            <FormGroup label="Expected Return Date *">
-              <input
-                required
-                type="date"
-                min={form.startDate}
-                value={form.returnDate}
-                onChange={(event) => setDates({ returnDate: event.target.value, period: "custom" })}
-                className={formInput}
-              />
-            </FormGroup>
-
-            <div className="flex flex-col gap-[7px]">
-              <span className="text-[11px] font-semibold text-slate-700">
-                Total Days
-              </span>
-              <strong className="flex h-10 items-center text-[13px] font-bold text-slate-800">
-                {plural(duration)}
-              </strong>
-            </div>
-
             {/* ITEMS */}
 
             <div className="col-span-full mt-1 flex items-center justify-between">
               <h3 className="text-[13px] font-semibold text-slate-800">
-                Rental Items
+                Items
               </h3>
 
               <button
@@ -1156,7 +930,7 @@ export default function Rentals() {
                   className="grid grid-cols-2 items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 min-[701px]:grid-cols-[2fr_80px_110px_110px_36px]"
                 >
                   <div className="col-span-2 min-[701px]:col-span-1">
-                    <FormGroup label="Product / Equipment">
+                    <FormGroup label="Product">
                       <select
                         required
                         value={item.productId}
@@ -1164,16 +938,16 @@ export default function Rentals() {
                         className={formInput}
                       >
                         <option value="">Choose a product</option>
-                        {rentable.map((p) => (
-                          <option key={p.id} value={p.id} disabled={freeUnits(p) < 1}>
-                            {p.name} ({freeUnits(p)} free)
+                        {sellable.map((p) => (
+                          <option key={p.id} value={p.id} disabled={canSell(p) < 1}>
+                            {p.name} ({canSell(p)} available)
                           </option>
                         ))}
                       </select>
                     </FormGroup>
                   </div>
 
-                  <FormGroup label="Quantity">
+                  <FormGroup label="Qty">
                     <input
                       required
                       type="number"
@@ -1186,15 +960,15 @@ export default function Rentals() {
                     />
                   </FormGroup>
 
-                  <FormGroup label="Daily Rate (₹)">
+                  <FormGroup label="Unit Price">
                     <input
                       required
                       type="number"
                       min="0"
                       step="0.01"
-                      value={item.rate}
+                      value={item.price}
                       onChange={(event) =>
-                        updateItem(index, "rate", event.target.value)
+                        updateItem(index, "price", event.target.value)
                       }
                       className={formInput}
                     />
@@ -1206,9 +980,7 @@ export default function Rentals() {
                     </span>
                     <strong className="flex h-10 items-center text-[13px] font-bold text-slate-800">
                       {currency(
-                        Number(item.quantity || 0) *
-                          Number(item.rate || 0) *
-                          duration
+                        Number(item.quantity || 0) * Number(item.price || 0)
                       )}
                     </strong>
                   </div>
@@ -1227,7 +999,7 @@ export default function Rentals() {
 
             {/* CALCULATION */}
 
-            <div className="col-span-full grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
+            <div className="col-span-full grid grid-cols-1 gap-4 min-[701px]:grid-cols-3">
               <FormGroup label="Discount (₹)">
                 <input
                   type="number"
@@ -1249,16 +1021,6 @@ export default function Rentals() {
                 />
               </FormGroup>
 
-              <FormGroup label="Security Deposit (₹)">
-                <input
-                  type="number"
-                  min="0"
-                  value={form.deposit}
-                  onChange={setField("deposit")}
-                  className={formInput}
-                />
-              </FormGroup>
-
               <FormGroup label="Amount Paid (₹)">
                 <input
                   type="number"
@@ -1269,14 +1031,48 @@ export default function Rentals() {
                   className={formInput}
                 />
               </FormGroup>
+
+              {!editingId && (
+                <FormGroup label="Payment Method">
+                  <select
+                    value={newMethod}
+                    onChange={(event) => setNewMethod(event.target.value)}
+                    className={formInput}
+                  >
+                    {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </FormGroup>
+              )}
+
+              {!editingId && newMethod === "Cash + Online" && !(paid > 0) && (
+                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and online.</p>
+              )}
+
+              {!editingId && paid > 0 && newMethod === "Cash + Online" && (
+                <FormGroup label="Cash part (₹)">
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={newCash}
+                    onChange={(event) => setNewCash(event.target.value)}
+                    className={formInput}
+                  />
+                  <span className="text-[11px] text-slate-500">
+                    Online: {currency(Math.max(0, round2(paid - Number(newCash))))}
+                  </span>
+                </FormGroup>
+              )}
             </div>
 
             <TotalBox
               rows={[
-                ["Rental Subtotal", currency(subtotal)],
+                ["Subtotal", currency(subtotal)],
                 ["Discount", `- ${currency(discount)}`],
                 ["Tax", currency(tax)],
-                ["Security Deposit", currency(deposit)],
                 ["Grand Total", currency(total), { strong: true }],
                 ["Balance Due", currency(balance), { tone: "red" }],
               ]}
@@ -1287,26 +1083,15 @@ export default function Rentals() {
                 <button
                   type="button"
                   className={`${btnSecondary} w-full min-[481px]:w-auto`}
-                  onClick={() => {
-                    setShowCreate(false);
-                    openReturn(editing);
-                  }}
-                >
-                  <RotateCcw size={15} />
-                  Record Return
-                </button>
-                <button
-                  type="button"
-                  className={`${btnSecondary} w-full min-[481px]:w-auto`}
-                  onClick={() => cancelRental(editing) && setShowCreate(false)}
+                  onClick={() => cancelSale(editing) && setShowCreate(false)}
                 >
                   <CancelIcon size={15} />
-                  Cancel Rental
+                  Cancel Sale
                 </button>
                 <button
                   type="button"
                   className={`${btnSecondary} w-full text-red-600 min-[481px]:w-auto`}
-                  onClick={() => deleteRental(editing) && setShowCreate(false)}
+                  onClick={() => deleteSale(editing) && setShowCreate(false)}
                 >
                   <DeleteIcon size={15} />
                   Delete
@@ -1316,29 +1101,27 @@ export default function Rentals() {
 
             <FormActions
               onCancel={() => setShowCreate(false)}
-              submitLabel={editingId ? "Save Changes" : "Create Rental"}
+              submitLabel={editingId ? "Save Changes" : "Create Sale"}
             />
           </form>
         </Modal>
       )}
 
-      {/* RENTAL DETAILS MODAL */}
+      {/* SALE DETAILS MODAL */}
 
-      {selected && (
+      {selectedSale && (
         <Modal
-          title="Rental Details"
-          subtitle={selected.id}
+          title="Sale Details"
+          subtitle={selectedSale.id}
           size="lg"
           onClose={closeDetails}
         >
-          <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 min-[481px]:grid-cols-3">
+          <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 min-[481px]:grid-cols-4">
             {[
-              ["Customer", selected.customer],
-              ["Phone", selected.phone],
-              ["Invoice Date", formatDate(selected.date)],
-              ["Rental Start", formatDate(selected.startDate)],
-              ["Expected Return", formatDate(selected.returnDate)],
-              ["Duration", plural(selected.duration)],
+              ["Customer", selectedSale.customer],
+              ["Phone", selectedSale.phone],
+              ["Invoice Date", formatDate(selectedSale.date)],
+              ["Status", <span className="capitalize">{selectedSale.status}</span>],
             ].map(([label, value]) => (
               <div key={label} className="flex flex-col gap-1.5">
                 <span className="text-[11px] text-slate-500">{label}</span>
@@ -1347,51 +1130,15 @@ export default function Rentals() {
                 </strong>
               </div>
             ))}
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] text-slate-500">Rental Status</span>
-              <div>
-                <StatusBadge tone={selected.booking.tone}>
-                  {selected.booking.label}
-                </StatusBadge>
-                {selected.booking.hint && (
-                  <span
-                    className={`ml-2 text-[11px] font-medium ${selected.booking.hintClass}`}
-                  >
-                    {selected.booking.hint}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] text-slate-500">Payment</span>
-              <div>
-                <StatusBadge tone={paymentTone[selected.payment]}>
-                  <span className="capitalize">{selected.payment}</span>
-                </StatusBadge>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[11px] text-slate-500">Security Deposit</span>
-              <strong className="text-[13px] font-semibold text-slate-800">
-                {selected.deposit > 0
-                  ? `${currency(selected.deposit)} · ${
-                      selected.depositRefunded ? "Refunded" : "Held"
-                    }`
-                  : "None"}
-              </strong>
-            </div>
           </div>
 
           <div className="mb-4">
             <h3 className="mb-2 text-[13px] font-semibold text-slate-800">
-              Rental Items
+              Items
             </h3>
 
             <div className="rounded-lg border border-slate-200">
-              {selected.items.map((item, index) => (
+              {selectedSale.items.map((item, index) => (
                 <div
                   key={index}
                   className="flex items-center justify-between gap-4 border-b border-slate-100 px-4 py-3 last:border-b-0"
@@ -1401,13 +1148,12 @@ export default function Rentals() {
                       {item.name}
                     </strong>
                     <span className="text-[11px] text-slate-500">
-                      {item.quantity} × {currency(item.rate)} / day ×{" "}
-                      {plural(selected.duration)}
+                      {item.quantity} × {currency(item.price)}
                     </span>
                   </div>
 
                   <strong className="text-[13px] font-bold text-slate-800">
-                    {currency(item.quantity * item.rate * selected.duration)}
+                    {currency(item.quantity * item.price)}
                   </strong>
                 </div>
               ))}
@@ -1417,18 +1163,33 @@ export default function Rentals() {
           <div className="grid">
             <TotalBox
               rows={[
-                ["Subtotal", currency(selected.subtotal)],
-                ["Discount", `- ${currency(selected.discount)}`],
-                ["Tax", currency(selected.tax)],
-                ["Security Deposit", currency(selected.deposit)],
-                ["Total", currency(selected.total), { strong: true }],
-                ["Paid", currency(selected.paid)],
-                ["Balance Due", currency(selected.balance), { tone: "red" }],
+                ["Subtotal", currency(selectedSale.subtotal)],
+                ["Discount", `- ${currency(selectedSale.discount)}`],
+                ["Tax", currency(selectedSale.tax)],
+                ["Total", currency(selectedSale.total), { strong: true }],
+                ["Paid", currency(selectedSale.paid)],
+                [
+                  "Balance Due",
+                  selectedSale.status === "cancelled"
+                    ? "—"
+                    : currency(selectedBalance),
+                  { tone: "red" },
+                ],
               ]}
             />
           </div>
 
-          {selected.balance > 0 && (
+          {canCancel && (
+            <button
+              type="button"
+              onClick={() => cancelSale(selectedSale)}
+              className="mt-4 cursor-pointer text-xs font-semibold text-red-600"
+            >
+              Cancel this sale
+            </button>
+          )}
+
+          {canCollect && (
             <form
               onSubmit={recordPayment}
               className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
@@ -1439,14 +1200,45 @@ export default function Rentals() {
                     type="number"
                     min="0.01"
                     step="0.01"
-                    max={selected.balance}
+                    max={selectedBalance}
                     value={payAmount}
                     onChange={(event) => setPayAmount(event.target.value)}
-                    placeholder={`Up to ${currency(selected.balance)}`}
+                    placeholder={`Up to ${currency(selectedBalance)}`}
                     className={formInput}
                   />
                 </FormGroup>
               </div>
+
+              <label className="flex flex-col gap-[7px] text-[11px] font-semibold text-slate-700">
+                Method
+                <select
+                  value={payMethod}
+                  onChange={(event) => setPayMethod(event.target.value)}
+                  className={formInput}
+                >
+                  {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+
+              {payMethod === "Cash + Online" && (
+                <label className="flex flex-col gap-[7px] text-[11px] font-semibold text-slate-700">
+                  Cash part (₹)
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={cashPart}
+                    onChange={(event) => setCashPart(event.target.value)}
+                    className={formInput}
+                  />
+                  <span className="font-normal text-slate-500">
+                    Online: {currency(Math.max(0, round2(Number(payAmount) - Number(cashPart))))}
+                  </span>
+                </label>
+              )}
 
               <button
                 type="submit"
@@ -1466,90 +1258,11 @@ export default function Rentals() {
             </button>
 
             <button
-              className={`${btnSecondary} w-full min-[481px]:w-auto`}
-              onClick={() => printInvoice(selected)}
+              className={`${btnPrimary} w-full min-[481px]:w-auto`}
+              onClick={() => printInvoice(selectedSale)}
             >
               <Printer size={16} />
               Print Invoice
-            </button>
-
-            {!selected.returned && (
-              <button
-                className={`${btnPrimary} w-full min-[481px]:w-auto`}
-                onClick={() => {
-                  openReturn(selected);
-                  closeDetails();
-                }}
-              >
-                <RotateCcw size={16} />
-                Record Return
-              </button>
-            )}
-          </div>
-        </Modal>
-      )}
-
-      {/* RETURN CONFIRMATION */}
-
-      {returning && (
-        <Modal size="sm" closeOnBackdrop={false} className="text-center">
-          <div className="mx-auto mb-[15px] flex size-[55px] items-center justify-center rounded-full bg-blue-50 text-blue-600">
-            <RotateCcw size={25} />
-          </div>
-
-          <h3 className="text-[19px] font-bold text-slate-800">
-            Confirm Rental Return
-          </h3>
-
-          <p className="mt-3 text-[13px] leading-[1.7] text-slate-500">
-            Mark <strong>{itemSummary(returning)}</strong> rented by{" "}
-            <strong>{returning.customer}</strong> as returned?
-          </p>
-
-          {returning.booking.key === "overdue" && (
-            <p className="mt-2 text-xs font-medium text-red-600">
-              This rental is {returning.booking.hint}.
-            </p>
-          )}
-
-          {daysLate > 0 && (
-            <label className="mt-4 flex flex-col gap-1.5 text-left text-xs text-slate-600">
-              Late fee (₹): {daysLate} days late, {chargedDays} charged after the grace period
-              <input
-                type="number"
-                min="0"
-                value={feeOverride ?? suggestedFee}
-                onChange={(event) => setFeeOverride(event.target.value)}
-                className={formInput}
-              />
-            </label>
-          )}
-
-          {returning.deposit > 0 && (
-            <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 text-xs text-slate-600">
-              <input
-                type="checkbox"
-                checked={refundDeposit}
-                onChange={(event) => setRefundDeposit(event.target.checked)}
-                className="size-4 accent-blue-600"
-              />
-              Security deposit of {currency(returning.deposit)} refunded
-            </label>
-          )}
-
-          <div className="mt-[22px] flex flex-col-reverse justify-center gap-2.5 min-[481px]:flex-row">
-            <button
-              className={`${btnSecondary} w-full min-[481px]:w-auto`}
-              onClick={() => setReturnId(null)}
-            >
-              Cancel
-            </button>
-
-            <button
-              className={`${btnPrimary} w-full min-[481px]:w-auto`}
-              onClick={confirmReturn}
-            >
-              Confirm Return
             </button>
           </div>
         </Modal>
