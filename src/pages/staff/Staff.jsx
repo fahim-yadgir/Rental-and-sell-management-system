@@ -39,6 +39,7 @@ import {
   tdClass,
   toolbarClass,
 } from "../../components/ui/common";
+import { useStored } from "../../data/store";
 
 const initialStaff = [
   {
@@ -81,7 +82,7 @@ const emptyForm = {
 };
 
 export default function Staff() {
-  const [staff, setStaff] = useState(initialStaff);
+  const [staff, setStaff] = useStored("staff", initialStaff);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showModal, setShowModal] = useState(false);

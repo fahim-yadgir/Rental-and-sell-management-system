@@ -41,104 +41,14 @@ import {
   tdClass,
   toolbarClass,
 } from "../../components/ui/common";
+import { useStored } from "../../data/store";
+import { defaultSettings, initialRentals, initialProducts, initialCustomers } from "../../data/sampleData";
+import { billHeader, useAddPayment, rentedUnits } from "../../data/shop";
 
 /* ---------- sample data ----------
    One record per rental. The booking status (Upcoming / Active / Overdue /
    Returned) is worked out from the dates and the `returned` flag, and the
    payment status (Paid / Partial / Pending) from `total` and `paid`. */
-
-const initialRentals = [
-  {
-    id: "RNT-2026-001",
-    customer: "Rahul Sharma",
-    phone: "9876543210",
-    date: "2026-12-18",
-    startDate: "2026-12-18",
-    returnDate: "2026-12-22",
-    duration: 4,
-    items: [
-      { name: "LED Projector", quantity: 1, rate: 1500 },
-      { name: "Wireless Microphone", quantity: 2, rate: 500 },
-    ],
-    subtotal: 10000,
-    discount: 500,
-    tax: 1710,
-    deposit: 3000,
-    total: 14210,
-    paid: 10000,
-    returned: false,
-  },
-  {
-    id: "RNT-2026-002",
-    customer: "Priya Patil",
-    phone: "9876543211",
-    date: "2026-12-17",
-    startDate: "2026-12-17",
-    returnDate: "2026-12-20",
-    duration: 3,
-    items: [{ name: "Office Chair", quantity: 4, rate: 300 }],
-    subtotal: 3600,
-    discount: 0,
-    tax: 648,
-    deposit: 1000,
-    total: 5248,
-    paid: 5248,
-    returned: false,
-  },
-  {
-    id: "RNT-2026-003",
-    customer: "Amit Deshmukh",
-    phone: "9876543212",
-    date: "2026-12-16",
-    startDate: "2026-12-16",
-    returnDate: "2026-12-25",
-    duration: 9,
-    items: [{ name: "Cordless Drill", quantity: 2, rate: 450 }],
-    subtotal: 8100,
-    discount: 0,
-    tax: 1458,
-    deposit: 2000,
-    total: 11558,
-    paid: 0,
-    returned: false,
-  },
-  {
-    id: "RNT-2026-004",
-    customer: "Creative Events",
-    phone: "9876543214",
-    date: "2026-12-10",
-    startDate: "2026-12-10",
-    returnDate: "2026-12-12",
-    duration: 2,
-    items: [{ name: "Wireless Microphone", quantity: 2, rate: 600 }],
-    subtotal: 2400,
-    discount: 0,
-    tax: 432,
-    deposit: 2000,
-    total: 4832,
-    paid: 4832,
-    returned: true,
-    returnedOn: "2026-12-12",
-    depositRefunded: true,
-  },
-  {
-    id: "RNT-2026-005",
-    customer: "Neha Joshi",
-    phone: "9876543215",
-    date: "2026-12-20",
-    startDate: "2026-12-24",
-    returnDate: "2026-12-27",
-    duration: 3,
-    items: [{ name: "DSLR Camera", quantity: 1, rate: 800 }],
-    subtotal: 2400,
-    discount: 0,
-    tax: 432,
-    deposit: 3000,
-    total: 5832,
-    paid: 1600,
-    returned: false,
-  },
-];
 
 /* ---------- helpers ---------- */
 
@@ -227,7 +137,7 @@ function getBooking(rental, today) {
 
 const paymentTone = { paid: "green", partial: "amber", pending: "red" };
 
-const emptyItem = { name: "", quantity: 1, rate: 0 };
+const emptyItem = { productId: "", name: "", quantity: 1, rate: 0 };
 
 const emptyForm = () => ({
   customer: "",
@@ -243,9 +153,14 @@ const emptyForm = () => ({
 });
 
 export default function Rentals() {
-  const [rentals, setRentals] = useState(initialRentals);
+  const addPayment = useAddPayment();
+  const [rentals, setRentals] = useStored("rentals", initialRentals);
   const [today] = useState(() => localISO());
 
+  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [customers] = useStored("customers", initialCustomers);
+  const rentable = products.filter((p) => p.type !== "Sell");
+  const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
@@ -356,6 +271,30 @@ export default function Rentals() {
     }));
   };
 
+  // Units not booked by anyone else for the chosen dates
+  const freeUnits = (product) => {
+    const to = form.returnDate > form.startDate ? form.returnDate : form.startDate;
+    return Math.max(0, product.quantity - rentedUnits(rentals, product.id, form.startDate, to, today));
+  };
+
+  const chooseProduct = (index, productId) => {
+    const product = products.find((p) => p.id === productId);
+    setForm((previous) => ({
+      ...previous,
+      items: previous.items.map((item, i) =>
+        i === index
+          ? { ...item, productId, name: product?.name ?? "", rate: product?.rentalPrice ?? 0 }
+          : item
+      ),
+    }));
+  };
+
+  const chooseCustomer = (event) => {
+    const name = event.target.value;
+    const match = customers.find((c) => c.name === name);
+    setForm((previous) => ({ ...previous, customer: name, phone: match?.phone ?? previous.phone }));
+  };
+
   const removeItem = (index) => {
     if (form.items.length === 1) {
       notify("At least one rental item is required.");
@@ -369,7 +308,8 @@ export default function Rentals() {
   };
 
   const openCreate = () => {
-    setForm(emptyForm());
+    const { enabled, gstRate } = settings.tax;
+    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
     setShowCreate(true);
   };
 
@@ -413,6 +353,23 @@ export default function Rentals() {
       return;
     }
 
+    const wanted = {};
+    form.items.forEach((item) => {
+      wanted[item.productId] = (wanted[item.productId] || 0) + Number(item.quantity);
+    });
+
+    for (const [id, quantity] of Object.entries(wanted)) {
+      const product = products.find((p) => p.id === id);
+      if (!product) {
+        notify("Choose a product for each item.");
+        return;
+      }
+      if (quantity > freeUnits(product)) {
+        notify(`Only ${freeUnits(product)} of ${product.name} free for these dates.`);
+        return;
+      }
+    }
+
     const rental = {
       id: `RNT-${Date.now()}`,
       customer: form.customer.trim(),
@@ -422,6 +379,7 @@ export default function Rentals() {
       returnDate: form.returnDate,
       duration,
       items: form.items.map((item) => ({
+        productId: item.productId,
         name: item.name.trim(),
         quantity: Number(item.quantity),
         rate: Number(item.rate),
@@ -436,6 +394,7 @@ export default function Rentals() {
     };
 
     setRentals((previous) => [rental, ...previous]);
+    addPayment({ party: rental.customer, reference: rental.id, transactionType: "Rental", amount: paid, date: rental.date });
     setShowCreate(false);
     notify("Rental created successfully.");
   };
@@ -466,6 +425,7 @@ export default function Rentals() {
       )
     );
 
+    addPayment({ party: selected.customer, reference: selected.id, transactionType: "Rental", amount });
     setPayAmount("");
     notify("Payment recorded.");
   };
@@ -491,6 +451,16 @@ export default function Rentals() {
       )
     );
 
+    if (refundDeposit) {
+      addPayment({
+        party: returning.customer,
+        reference: returning.id,
+        transactionType: "Rental",
+        type: "Refund",
+        amount: Math.min(returning.deposit, returning.paid),
+        notes: "Security deposit refund",
+      });
+    }
     setReturnId(null);
     notify("Rental marked as returned.");
   };
@@ -627,6 +597,7 @@ export default function Rentals() {
           </style>
         </head>
         <body>
+          ${billHeader(settings, escapeHtml)}
           <h1>RENTAL INVOICE</h1>
           <p class="muted">Rental: ${escapeHtml(rental.id)}</p>
 
@@ -661,7 +632,7 @@ export default function Rentals() {
           <div class="totals">
             <div><span>Subtotal</span><strong>${currency(rental.subtotal)}</strong></div>
             <div><span>Discount</span><strong>${currency(rental.discount)}</strong></div>
-            <div><span>Tax</span><strong>${currency(rental.tax)}</strong></div>
+            <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(rental.tax)}</strong></div>
             <div><span>Security Deposit</span><strong>${currency(rental.deposit)}</strong></div>
             <div class="grand"><span>Total</span><strong>${currency(rental.total)}</strong></div>
             <div><span>Paid</span><strong>${currency(rental.paid)}</strong></div>
@@ -669,7 +640,7 @@ export default function Rentals() {
           </div>
 
           <p style="margin-top:45px;text-align:center">
-            Thank you for your business!
+            ${escapeHtml(settings.invoice.footer)}
           </p>
 
           <script>
@@ -916,11 +887,18 @@ export default function Rentals() {
               <input
                 required
                 value={form.customer}
-                onChange={setField("customer")}
-                placeholder="Customer name"
+                onChange={chooseCustomer}
+                list="rental-customers"
+                placeholder="Choose or type a customer"
                 className={formInput}
               />
             </FormGroup>
+
+            <datalist id="rental-customers">
+              {customers.map((c) => (
+                <option key={c.id} value={c.name} />
+              ))}
+            </datalist>
 
             <FormGroup label="Phone Number *">
               <input
@@ -997,15 +975,19 @@ export default function Rentals() {
                 >
                   <div className="col-span-2 min-[701px]:col-span-1">
                     <FormGroup label="Product / Equipment">
-                      <input
+                      <select
                         required
-                        value={item.name}
-                        onChange={(event) =>
-                          updateItem(index, "name", event.target.value)
-                        }
-                        placeholder="Item name"
+                        value={item.productId}
+                        onChange={(event) => chooseProduct(index, event.target.value)}
                         className={formInput}
-                      />
+                      >
+                        <option value="">Choose a product</option>
+                        {rentable.map((p) => (
+                          <option key={p.id} value={p.id} disabled={freeUnits(p) < 1}>
+                            {p.name} ({freeUnits(p)} free)
+                          </option>
+                        ))}
+                      </select>
                     </FormGroup>
                   </div>
 

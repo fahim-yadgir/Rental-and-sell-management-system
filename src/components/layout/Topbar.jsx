@@ -1,55 +1,151 @@
-import React from "react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Menu, Bell, Search, ChevronDown } from "lucide-react";
 
-const Topbar = ({ user, onMenuClick }) => {
-  return (
-    <header className="sticky top-0 z-[100] flex h-[62px] items-center justify-between border-b border-gray-200 bg-white px-[15px] md:h-[70px] md:px-[26px]">
-      <div className="flex items-center gap-2 min-[421px]:gap-[18px]">
-        <button
-          className="flex cursor-pointer items-center justify-center border-0 bg-transparent text-slate-700 md:hidden"
-          onClick={onMenuClick}
-          aria-label="Open navigation"
-        >
-          <Menu size={22} />
-        </button>
+import { useAuth } from "../../context/AuthContext";
+import { useStored } from "../../data/store";
+import { initialProducts, initialCustomers, initialSales, initialRentals } from "../../data/sampleData";
+import { useAlerts } from "../../data/shop";
 
+const rowClass =
+  "block w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100";
+
+// Search and alerts use shop data, so only owners and staff see them
+function ShopTools() {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [customers] = useStored("customers", initialCustomers);
+  const [sales] = useStored("sales", initialSales);
+  const [rentals] = useStored("rentals", initialRentals);
+  const [alerts] = useAlerts();
+  const unread = alerts.filter((a) => !a.read).length;
+
+  const text = query.trim().toLowerCase();
+  const results = !text
+    ? []
+    : [
+        ...products.map((p) => ({ key: p.id, label: p.name, info: `Product, ${p.code}`, to: "/products" })),
+        ...customers.map((c) => ({ key: c.id, label: c.name, info: `Customer, ${c.phone}`, to: "/contacts?tab=customers" })),
+        ...sales.map((s) => ({ key: s.id, label: s.id, info: `Sale, ${s.customer}`, to: "/sales" })),
+        ...rentals.map((r) => ({ key: r.id, label: r.id, info: `Rental, ${r.customer}`, to: "/rentals" })),
+      ]
+        .filter((r) => `${r.label} ${r.info}`.toLowerCase().includes(text))
+        .slice(0, 8);
+
+  const open = (to) => {
+    setQuery("");
+    navigate(to);
+  };
+
+  return (
+    <>
+      <div className="relative" onKeyDown={(e) => e.key === "Escape" && setQuery("")}>
         <div className="flex h-[39px] max-w-[125px] items-center gap-[9px] rounded-[7px] border border-slate-200 bg-slate-50 px-3 text-slate-400 min-[421px]:max-w-[180px] md:w-[300px] md:max-w-none">
           <Search size={17} />
           <input
             type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Search anything..."
-            className="w-full border-0 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400"
+            className="w-full min-w-0 border-0 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400"
           />
         </div>
+
+        {text && (
+          <div className="absolute top-[44px] left-0 w-[260px] rounded-lg border border-slate-200 bg-white py-1 shadow-lg md:w-[300px]">
+            {results.map((r) => (
+              <button key={r.key} type="button" className={rowClass} onClick={() => open(r.to)}>
+                <strong className="block">{r.label}</strong>
+                <span className="text-slate-400">{r.info}</span>
+              </button>
+            ))}
+            {!results.length && <p className="px-3 py-2 text-xs text-slate-400">No matches found.</p>}
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-2 min-[421px]:gap-[18px]">
-        <button className="relative flex size-[38px] cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600" aria-label="Notifications">
-          <Bell size={20} />
-          <span className="absolute top-[7px] right-[7px] size-[7px] rounded-full bg-red-500"></span>
+      <button
+        type="button"
+        onClick={() => navigate("/alerts")}
+        aria-label={`Notifications, ${unread} unread`}
+        className="relative ml-auto flex size-[38px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600"
+      >
+        <Bell size={20} />
+        {unread > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-red-500 px-1 text-[10px] leading-4 text-white">
+            {unread}
+          </span>
+        )}
+      </button>
+    </>
+  );
+}
+
+export default function Topbar({ user, onMenuClick }) {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const roleName = user?.role === "super-admin" ? "Super Admin" : user?.role === "staff" ? "Staff" : "Owner";
+
+  const go = (to) => {
+    setMenuOpen(false);
+    navigate(to);
+  };
+
+  return (
+    <header className="sticky top-0 z-[100] flex h-[62px] items-center gap-2 border-b border-gray-200 bg-white px-[15px] min-[421px]:gap-[18px] md:h-[70px] md:px-[26px]">
+      <button
+        className="flex cursor-pointer items-center justify-center border-0 bg-transparent text-slate-700 md:hidden"
+        onClick={onMenuClick}
+        aria-label="Open navigation"
+      >
+        <Menu size={22} />
+      </button>
+
+      {user?.role !== "super-admin" && <ShopTools />}
+
+      <div
+        className="relative ml-auto border-l border-gray-200 pl-2.5 md:pl-4"
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenuOpen(false)}
+      >
+        <button
+          type="button"
+          onClick={() => setMenuOpen((value) => !value)}
+          aria-expanded={menuOpen}
+          className="flex cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left"
+        >
+          <span className="flex size-[37px] items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-600">
+            {user?.name?.charAt(0)?.toUpperCase() || "U"}
+          </span>
+          <span className="hidden flex-col gap-[3px] md:flex">
+            <strong className="text-xs text-slate-800">{user?.name || "User"}</strong>
+            <span className="text-[10px] text-slate-500">{roleName}</span>
+          </span>
+          <ChevronDown size={16} className="hidden text-slate-500 md:block" />
         </button>
 
-        <div className="flex items-center gap-2.5 border-l border-gray-200 pl-2.5 md:pl-4">
-          <div className="flex size-[37px] items-center justify-center rounded-full bg-blue-100 text-sm font-bold text-blue-600">
-            {user?.name?.charAt(0)?.toUpperCase() || "U"}
+        {menuOpen && (
+          <div className="absolute top-[46px] right-0 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+            <p className="truncate px-3 py-2 text-[11px] text-slate-400">{user?.email}</p>
+            {user?.role === "owner" && (
+              <button type="button" className={rowClass} onClick={() => go("/settings")}>
+                Settings
+              </button>
+            )}
+            <button
+              type="button"
+              className={`${rowClass} text-red-600`}
+              onClick={() => {
+                logout();
+                go("/login");
+              }}
+            >
+              Log out
+            </button>
           </div>
-
-          <div className="hidden flex-col gap-[3px] md:flex">
-            <strong className="text-xs text-slate-800">{user?.name || "User"}</strong>
-            <span className="text-[10px] text-slate-500">
-              {user?.role === "super-admin"
-                ? "Super Admin"
-                : user?.role === "staff"
-                ? "Staff"
-                : "Owner"}
-            </span>
-          </div>
-
-          <ChevronDown size={16} className="hidden text-slate-500 md:block" />
-        </div>
+        )}
       </div>
     </header>
   );
-};
-
-export default Topbar;
+}

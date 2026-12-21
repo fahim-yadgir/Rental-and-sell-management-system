@@ -29,10 +29,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
-import {
-  ownerNavigation,
-  superAdminNavigation,
-} from "../../data/navigation";
+import { getNavigationByRole } from "../../data/navigation";
 
 const iconMap = {
   LayoutDashboard,
@@ -72,10 +69,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
     navigate("/login", { replace: true });
   };
 
-  const navigation =
-    role === "super-admin"
-      ? superAdminNavigation
-      : ownerNavigation;
+  const navigation = getNavigationByRole(role);
 
   return (
     <>

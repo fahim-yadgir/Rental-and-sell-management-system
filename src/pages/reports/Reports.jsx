@@ -24,63 +24,11 @@ import {
   rowClass,
   tdClass,
 } from "../../components/ui/common";
+import { useStored } from "../../data/store";
+import { initialSales, initialRentals, initialPurchases, initialExpenses } from "../../data/sampleData";
 
-const initialReports = [
-  {
-    id: 1,
-    date: "2026-12-20",
-    type: "Sale",
-    reference: "SAL-2026-001",
-    party: "Rahul Sharma",
-    amount: 12500,
-    status: "Paid",
-  },
-  {
-    id: 2,
-    date: "2026-12-19",
-    type: "Rental",
-    reference: "RNT-2026-004",
-    party: "Amit Patil",
-    amount: 8500,
-    status: "Partial",
-  },
-  {
-    id: 3,
-    date: "2026-12-18",
-    type: "Purchase",
-    reference: "PUR-2026-003",
-    party: "ABC Suppliers",
-    amount: 15000,
-    status: "Paid",
-  },
-  {
-    id: 4,
-    date: "2026-12-17",
-    type: "Expense",
-    reference: "EXP-2026-002",
-    party: "Shop Electricity",
-    amount: 2500,
-    status: "Paid",
-  },
-  {
-    id: 5,
-    date: "2026-12-16",
-    type: "Sale",
-    reference: "SAL-2026-002",
-    party: "Sneha Joshi",
-    amount: 6500,
-    status: "Pending",
-  },
-  {
-    id: 6,
-    date: "2026-12-15",
-    type: "Rental",
-    reference: "RNT-2026-005",
-    party: "Vikas More",
-    amount: 4200,
-    status: "Paid",
-  },
-];
+const statusOf = (paid, total) =>
+  paid >= total ? "Paid" : paid > 0 ? "Partial" : "Pending";
 
 const money = (amount) =>
   new Intl.NumberFormat("en-IN", {
@@ -90,13 +38,33 @@ const money = (amount) =>
   }).format(amount || 0);
 
 export default function Reports() {
-  const [records] = useState(initialReports);
+  const [sales] = useStored("sales", initialSales);
+  const [rentals] = useStored("rentals", initialRentals);
+  const [purchases] = useStored("purchases", initialPurchases);
+  const [expenses] = useStored("expenses", initialExpenses);
+
+  const records = useMemo(() => {
+    const row = (type, id, date, party, amount, status) => ({ id, reference: id, type, date, party, amount, status });
+
+    return [
+      ...sales
+        .filter((s) => s.status !== "cancelled")
+        .map((s) => row("Sale", s.id, s.date, s.customer, s.total, statusOf(s.paid, s.total))),
+      // A refundable deposit is not income
+      ...rentals.map((r) =>
+        row("Rental", r.id, r.date, r.customer, r.total - (r.deposit || 0), statusOf(r.paid, r.total))
+      ),
+      ...purchases.map((p) => row("Purchase", p.id, p.date, p.supplier, p.total, p.status)),
+      ...expenses.map((e) => row("Expense", e.id, e.date, e.title, e.amount, "Paid")),
+    ].sort((a, b) => b.date.localeCompare(a.date));
+  }, [sales, rentals, purchases, expenses]);
   const [activeReport, setActiveReport] = useState("All");
   const [dateRange, setDateRange] = useState("all");
   const [search, setSearch] = useState("");
 
   const filteredRecords = useMemo(() => {
-    const today = new Date("2026-12-20");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
     const startDate = new Date(today);
 
     if (dateRange === "7days") {
@@ -461,17 +429,6 @@ export default function Reports() {
           Showing {filteredRecords.length} transactions
         </div>
       </section>
-
-      {/* NOTE */}
-
-      <div className="flex items-start gap-3 rounded-[10px] border border-blue-100 bg-blue-50 px-[18px] py-3.5 text-blue-600">
-        <FileText size={17} className="mt-0.5 shrink-0" />
-        <p className="text-xs leading-relaxed text-slate-600">
-          These are demonstration reports. Live reports will calculate from
-          actual sales, rental, purchase, expense and payment records after
-          backend integration.
-        </p>
-      </div>
     </div>
   );
 }

@@ -23,81 +23,10 @@ import {
   btnDanger,
   eyebrow,
 } from "../../components/ui/classes";
+import { useStored } from "../../data/store";
+import { initialProducts } from "../../data/sampleData";
 
 const STORAGE_KEY = "rent-sell-products-v1";
-
-const initialProducts = [
-  {
-    id: "PRD-1001",
-    name: "Professional DSLR Camera",
-    code: "CAM-001",
-    category: "Cameras",
-    brand: "Canon",
-    type: "Both",
-    purchasePrice: 52000,
-    sellingPrice: 64900,
-    rentalPrice: 1200,
-    quantity: 8,
-    minStock: 2,
-    customFields: [{ key: "Resolution", value: "24.1 MP" }],
-  },
-  {
-    id: "PRD-1002",
-    name: "Cordless Drill Machine",
-    code: "TLS-014",
-    category: "Tools",
-    brand: "Bosch",
-    type: "Rent",
-    purchasePrice: 6500,
-    sellingPrice: 8900,
-    rentalPrice: 350,
-    quantity: 12,
-    minStock: 3,
-    customFields: [{ key: "Power", value: "18V" }],
-  },
-  {
-    id: "PRD-1003",
-    name: "Office Executive Chair",
-    code: "FUR-023",
-    category: "Furniture",
-    brand: "Urban Workspace",
-    type: "Both",
-    purchasePrice: 4200,
-    sellingPrice: 6500,
-    rentalPrice: 180,
-    quantity: 2,
-    minStock: 5,
-    customFields: [{ key: "Material", value: "Mesh" }],
-  },
-  {
-    id: "PRD-1004",
-    name: "Wireless Microphone",
-    code: "AUD-008",
-    category: "Audio Equipment",
-    brand: "Shure",
-    type: "Rent",
-    purchasePrice: 8500,
-    sellingPrice: 11500,
-    rentalPrice: 500,
-    quantity: 0,
-    minStock: 2,
-    customFields: [],
-  },
-  {
-    id: "PRD-1005",
-    name: "LED Projector",
-    code: "ELC-031",
-    category: "Electronics",
-    brand: "Epson",
-    type: "Sell",
-    purchasePrice: 18000,
-    sellingPrice: 24500,
-    rentalPrice: 0,
-    quantity: 15,
-    minStock: 4,
-    customFields: [{ key: "Resolution", value: "Full HD" }],
-  },
-];
 
 const emptyForm = {
   name: "",
@@ -161,15 +90,6 @@ const money = (value) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(Number(value || 0));
-
-function readProducts() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : initialProducts;
-  } catch {
-    return initialProducts;
-  }
-}
 
 function downloadCSV(products) {
   const headers = [
@@ -274,7 +194,7 @@ function Field({ label, required = false, full = false, children }) {
 }
 
 export default function Products() {
-  const [products, setProducts] = useState(readProducts);
+  const [products, setProducts] = useStored("products", initialProducts, STORAGE_KEY);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -287,10 +207,6 @@ export default function Products() {
   const [showFilters, setShowFilters] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState("");
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
-  }, [products]);
 
   useEffect(() => {
     if (!toast) return;

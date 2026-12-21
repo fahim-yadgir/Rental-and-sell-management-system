@@ -22,53 +22,8 @@ import {
 } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
-
-const initialCustomers = [
-  {
-    id: "CUS-001",
-    name: "Rahul Sharma",
-    phone: "9876543210",
-    email: "rahul@gmail.com",
-    address: "Pune, Maharashtra",
-    totalOrders: 12,
-    totalSpent: 48500,
-    outstanding: 2500,
-    joined: "2026-01-15",
-  },
-  {
-    id: "CUS-002",
-    name: "Priya Patil",
-    phone: "9876543211",
-    email: "priya@gmail.com",
-    address: "Mumbai, Maharashtra",
-    totalOrders: 8,
-    totalSpent: 32500,
-    outstanding: 0,
-    joined: "2026-02-10",
-  },
-  {
-    id: "CUS-003",
-    name: "Amit Deshmukh",
-    phone: "9876543212",
-    email: "amit@gmail.com",
-    address: "Nashik, Maharashtra",
-    totalOrders: 5,
-    totalSpent: 18700,
-    outstanding: 4200,
-    joined: "2026-03-05",
-  },
-  {
-    id: "CUS-004",
-    name: "Sneha Joshi",
-    phone: "9876543213",
-    email: "sneha@gmail.com",
-    address: "Pimpri, Maharashtra",
-    totalOrders: 15,
-    totalSpent: 67200,
-    outstanding: 0,
-    joined: "2026-03-20",
-  },
-];
+import { useStored } from "../../data/store";
+import { initialCustomers } from "../../data/sampleData";
 
 const emptyForm = {
   name: "",
@@ -138,7 +93,7 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 }
 
 export default function Customers() {
-  const [customers, setCustomers] = useState(initialCustomers);
+  const [customers, setCustomers] = useStored("customers", initialCustomers);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 

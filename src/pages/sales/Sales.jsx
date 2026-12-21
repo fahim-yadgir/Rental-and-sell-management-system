@@ -39,66 +39,12 @@ import {
   tdClass,
   toolbarClass,
 } from "../../components/ui/common";
-
-const initialSales = [
-  {
-    id: "INV-2026-001",
-    customer: "Rahul Sharma",
-    phone: "9876543210",
-    date: "2026-12-18",
-    items: [
-      { name: "Wireless Microphone", quantity: 2, price: 3500 },
-      { name: "LED Projector", quantity: 1, price: 12500 },
-    ],
-    subtotal: 19500,
-    discount: 500,
-    tax: 3420,
-    total: 22420,
-    paid: 22420,
-    status: "paid",
-  },
-  {
-    id: "INV-2026-002",
-    customer: "Priya Patil",
-    phone: "9876543211",
-    date: "2026-12-17",
-    items: [{ name: "Office Chair", quantity: 3, price: 4500 }],
-    subtotal: 13500,
-    discount: 500,
-    tax: 2340,
-    total: 15340,
-    paid: 8000,
-    status: "partial",
-  },
-  {
-    id: "INV-2026-003",
-    customer: "Amit Deshmukh",
-    phone: "9876543212",
-    date: "2026-12-16",
-    items: [{ name: "Cordless Drill", quantity: 2, price: 6200 }],
-    subtotal: 12400,
-    discount: 0,
-    tax: 2232,
-    total: 14632,
-    paid: 0,
-    status: "pending",
-  },
-  {
-    id: "INV-2026-004",
-    customer: "Creative Events",
-    phone: "9876543214",
-    date: "2026-12-15",
-    items: [{ name: "LED Projector", quantity: 1, price: 15250 }],
-    subtotal: 15250,
-    discount: 0,
-    tax: 2745,
-    total: 17995,
-    paid: 0,
-    status: "cancelled",
-  },
-];
+import { useStored } from "../../data/store";
+import { defaultSettings, initialSales, initialRentals, initialProducts, initialCustomers } from "../../data/sampleData";
+import { billHeader, useAddPayment, rentedUnits } from "../../data/shop";
 
 const emptyItem = {
+  productId: "",
   name: "",
   quantity: 1,
   price: 0,
@@ -147,7 +93,18 @@ const statusTone = {
 };
 
 export default function Sales() {
-  const [sales, setSales] = useState(initialSales);
+  const addPayment = useAddPayment();
+  const [sales, setSales] = useStored("sales", initialSales);
+  // Same key as the Products page, so stock stays in step
+  const [products, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [customers] = useStored("customers", initialCustomers);
+  const sellable = products.filter((p) => p.type !== "Rent");
+  const [rentals] = useStored("rentals", initialRentals);
+  const today = new Date().toLocaleDateString("en-CA");
+  // Stock minus units that are out, or booked, for rent
+  const canSell = (p) =>
+    Math.max(0, p.quantity - rentedUnits(rentals, p.id, today, "9999-12-31", today));
+  const [settings, setSettings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 
@@ -229,6 +186,26 @@ export default function Sales() {
     }));
   };
 
+  // Picking a product fills in its name and selling price
+  const chooseProduct = (index, productId) => {
+    const product = products.find((p) => p.id === productId);
+    setForm((previous) => ({
+      ...previous,
+      items: previous.items.map((item, i) =>
+        i === index
+          ? { ...item, productId, name: product?.name ?? "", price: product?.sellingPrice ?? 0 }
+          : item
+      ),
+    }));
+  };
+
+  // Picking a saved customer fills in their phone number
+  const chooseCustomer = (event) => {
+    const name = event.target.value;
+    const match = customers.find((c) => c.name === name);
+    setForm((previous) => ({ ...previous, customer: name, phone: match?.phone ?? previous.phone }));
+  };
+
   const removeItem = (index) => {
     if (form.items.length === 1) {
       notify("At least one item is required.");
@@ -242,7 +219,8 @@ export default function Sales() {
   };
 
   const openCreate = () => {
-    setForm(emptyForm());
+    const { enabled, gstRate } = settings.tax;
+    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
     setShowCreate(true);
   };
 
@@ -271,8 +249,27 @@ export default function Sales() {
       return;
     }
 
+    // Total per product, in case it was added on two lines
+    const sold = {};
+    form.items.forEach((item) => {
+      sold[item.productId] = (sold[item.productId] || 0) + Number(item.quantity);
+    });
+
+    for (const [id, quantity] of Object.entries(sold)) {
+      const product = products.find((p) => p.id === id);
+      if (!product || quantity > canSell(product)) {
+        notify(product ? `Only ${canSell(product)} of ${product.name} available to sell.` : "Choose a product for each item.");
+        return;
+      }
+    }
+
+    // Next number from Settings, skipping any already used
+    let number = Number(settings.invoice.nextNumber) || 1;
+    const invoiceId = () => `${settings.invoice.prefix}-${number}`;
+    while (sales.some((s) => s.id === invoiceId())) number += 1;
+
     const newSale = {
-      id: `INV-${Date.now()}`,
+      id: invoiceId(),
       customer: form.customer.trim(),
       phone: form.phone.trim(),
       date: form.date,
@@ -291,6 +288,14 @@ export default function Sales() {
     };
 
     setSales((previous) => [newSale, ...previous]);
+    setSettings((previous) => ({
+      ...previous,
+      invoice: { ...previous.invoice, nextNumber: String(number + 1) },
+    }));
+    addPayment({ party: newSale.customer, reference: newSale.id, transactionType: "Sales", amount: paid, date: newSale.date });
+    setProducts((previous) =>
+      previous.map((p) => (sold[p.id] ? { ...p, quantity: p.quantity - sold[p.id] } : p))
+    );
     setShowCreate(false);
     notify("Sale created successfully.");
   };
@@ -323,6 +328,7 @@ export default function Sales() {
       })
     );
 
+    addPayment({ party: selectedSale.customer, reference: selectedSale.id, transactionType: "Sales", amount });
     setPayAmount("");
     notify("Payment recorded.");
   };
@@ -449,6 +455,7 @@ export default function Sales() {
           </style>
         </head>
         <body>
+          ${billHeader(settings, escapeHtml)}
           <h1>SALES INVOICE</h1>
           <p class="muted">Invoice: ${escapeHtml(sale.id)}</p>
 
@@ -479,14 +486,14 @@ export default function Sales() {
           <div class="totals">
             <div><span>Subtotal</span><strong>${currency(sale.subtotal)}</strong></div>
             <div><span>Discount</span><strong>${currency(sale.discount)}</strong></div>
-            <div><span>Tax</span><strong>${currency(sale.tax)}</strong></div>
+            <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(sale.tax)}</strong></div>
             <div class="grand"><span>Total</span><strong>${currency(sale.total)}</strong></div>
             <div><span>Paid</span><strong>${currency(sale.paid)}</strong></div>
             <div><span>Balance</span><strong>${currency(round2(sale.total - sale.paid))}</strong></div>
           </div>
 
           <p style="margin-top:45px;text-align:center">
-            Thank you for your business!
+            ${escapeHtml(settings.invoice.footer)}
           </p>
 
           <script>
@@ -696,11 +703,18 @@ export default function Sales() {
               <input
                 required
                 value={form.customer}
-                onChange={setField("customer")}
-                placeholder="Enter customer name"
+                onChange={chooseCustomer}
+                list="sale-customers"
+                placeholder="Choose or type a customer"
                 className={formInput}
               />
             </FormGroup>
+
+            <datalist id="sale-customers">
+              {customers.map((c) => (
+                <option key={c.id} value={c.name} />
+              ))}
+            </datalist>
 
             <FormGroup label="Phone Number *">
               <input
@@ -746,16 +760,20 @@ export default function Sales() {
                   className="grid grid-cols-2 items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 min-[701px]:grid-cols-[2fr_80px_110px_110px_36px]"
                 >
                   <div className="col-span-2 min-[701px]:col-span-1">
-                    <FormGroup label="Product / Description">
-                      <input
+                    <FormGroup label="Product">
+                      <select
                         required
-                        value={item.name}
-                        onChange={(event) =>
-                          updateItem(index, "name", event.target.value)
-                        }
-                        placeholder="Product name"
+                        value={item.productId}
+                        onChange={(event) => chooseProduct(index, event.target.value)}
                         className={formInput}
-                      />
+                      >
+                        <option value="">Choose a product</option>
+                        {sellable.map((p) => (
+                          <option key={p.id} value={p.id} disabled={canSell(p) < 1}>
+                            {p.name} ({canSell(p)} available)
+                          </option>
+                        ))}
+                      </select>
                     </FormGroup>
                   </div>
 

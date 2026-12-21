@@ -45,69 +45,8 @@ import {
   textareaClass,
   toolbarClass,
 } from "../../components/ui/common";
-
-const initialPayments = [
-  {
-    id: "PAY-001",
-    party: "Rahul Sharma",
-    type: "Customer Payment",
-    reference: "INV-001",
-    transactionType: "Sales",
-    amount: 15000,
-    date: "2026-12-18",
-    method: "UPI",
-    status: "Completed",
-    notes: "Payment against sales invoice",
-  },
-  {
-    id: "PAY-002",
-    party: "Amit Enterprises",
-    type: "Supplier Payment",
-    reference: "PUR-001",
-    transactionType: "Purchase",
-    amount: 8500,
-    date: "2026-12-17",
-    method: "Bank Transfer",
-    status: "Completed",
-    notes: "Supplier purchase payment",
-  },
-  {
-    id: "PAY-003",
-    party: "Vikram Patel",
-    type: "Customer Payment",
-    reference: "RNT-002",
-    transactionType: "Rental",
-    amount: 5000,
-    date: "2026-12-16",
-    method: "Cash",
-    status: "Pending",
-    notes: "Rental advance payment",
-  },
-  {
-    id: "PAY-004",
-    party: "Neha Gupta",
-    type: "Refund",
-    reference: "INV-003",
-    transactionType: "Sales",
-    amount: 1200,
-    date: "2026-12-15",
-    method: "UPI",
-    status: "Completed",
-    notes: "Sales return refund",
-  },
-  {
-    id: "PAY-005",
-    party: "Suresh Kumar",
-    type: "Customer Payment",
-    reference: "RNT-004",
-    transactionType: "Rental",
-    amount: 3000,
-    date: "2026-12-14",
-    method: "UPI",
-    status: "Failed",
-    notes: "Rental invoice payment",
-  },
-];
+import { useStored } from "../../data/store";
+import { initialPayments } from "../../data/sampleData";
 
 const emptyForm = {
   party: "",
@@ -128,7 +67,7 @@ const currency = (amount) =>
   })}`;
 
 export default function Payments() {
-  const [payments, setPayments] = useState(initialPayments);
+  const [payments, setPayments] = useStored("payments", initialPayments);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -177,7 +116,7 @@ export default function Payments() {
   );
 
   const totalReceived = completedPayments
-    .filter((payment) => payment.type !== "Refund")
+    .filter((payment) => payment.type === "Customer Payment")
     .reduce((sum, payment) => sum + Number(payment.amount), 0);
 
   const totalPaid = completedPayments

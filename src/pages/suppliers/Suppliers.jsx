@@ -22,61 +22,8 @@ import {
 } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
-
-const initialSuppliers = [
-  {
-    id: "SUP-001",
-    name: "Tech World Distributors",
-    contactPerson: "Rajesh Kumar",
-    phone: "9876543210",
-    email: "sales@techworld.com",
-    address: "Pune, Maharashtra",
-    totalPurchases: 18,
-    totalAmount: 285000,
-    paidAmount: 250000,
-    outstanding: 35000,
-    joined: "2026-01-10",
-  },
-  {
-    id: "SUP-002",
-    name: "Modern Furniture Suppliers",
-    contactPerson: "Amit Shah",
-    phone: "9876543211",
-    email: "modern@gmail.com",
-    address: "Mumbai, Maharashtra",
-    totalPurchases: 12,
-    totalAmount: 175000,
-    paidAmount: 175000,
-    outstanding: 0,
-    joined: "2026-02-15",
-  },
-  {
-    id: "SUP-003",
-    name: "Industrial Tools Hub",
-    contactPerson: "Suresh Patil",
-    phone: "9876543212",
-    email: "tools@example.com",
-    address: "Nashik, Maharashtra",
-    totalPurchases: 9,
-    totalAmount: 92000,
-    paidAmount: 70000,
-    outstanding: 22000,
-    joined: "2026-03-08",
-  },
-  {
-    id: "SUP-004",
-    name: "Event Equipment Wholesale",
-    contactPerson: "Neha Joshi",
-    phone: "9876543213",
-    email: "event@example.com",
-    address: "Pimpri, Maharashtra",
-    totalPurchases: 7,
-    totalAmount: 68000,
-    paidAmount: 68000,
-    outstanding: 0,
-    joined: "2026-04-02",
-  },
-];
+import { useStored } from "../../data/store";
+import { initialSuppliers } from "../../data/sampleData";
 
 const emptyForm = {
   name: "",
@@ -147,7 +94,7 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 }
 
 export default function Suppliers() {
-  const [suppliers, setSuppliers] = useState(initialSuppliers);
+  const [suppliers, setSuppliers] = useStored("suppliers", initialSuppliers);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 

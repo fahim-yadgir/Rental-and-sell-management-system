@@ -19,6 +19,8 @@ import {
 } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
+import { useStored } from "../../data/store";
+import { initialExpenses } from "../../data/sampleData";
 
 const categories = [
   "Rent",
@@ -40,59 +42,6 @@ const paymentMethods = [
   "Debit Card",
   "Cheque",
   "Other",
-];
-
-const initialExpenses = [
-  {
-    id: "EXP-001",
-    title: "Shop Monthly Rent",
-    category: "Rent",
-    amount: 12000,
-    date: "2026-12-01",
-    method: "Bank Transfer",
-    reference: "TXN123456",
-    notes: "December shop rent payment",
-  },
-  {
-    id: "EXP-002",
-    title: "Electricity Bill",
-    category: "Electricity",
-    amount: 2450,
-    date: "2026-12-05",
-    method: "UPI",
-    reference: "UPI123456",
-    notes: "Monthly electricity bill",
-  },
-  {
-    id: "EXP-003",
-    title: "Staff Salary",
-    category: "Salary",
-    amount: 15000,
-    date: "2026-12-10",
-    method: "Bank Transfer",
-    reference: "SAL123456",
-    notes: "Monthly staff salary",
-  },
-  {
-    id: "EXP-004",
-    title: "Internet Recharge",
-    category: "Internet",
-    amount: 999,
-    date: "2026-12-12",
-    method: "UPI",
-    reference: "",
-    notes: "Broadband monthly recharge",
-  },
-  {
-    id: "EXP-005",
-    title: "Vehicle Transport",
-    category: "Transport",
-    amount: 1800,
-    date: "2026-12-15",
-    method: "Cash",
-    reference: "",
-    notes: "Product transportation charges",
-  },
 ];
 
 const emptyForm = () => ({
@@ -163,7 +112,7 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 }
 
 export default function Expenses() {
-  const [expenses, setExpenses] = useState(initialExpenses);
+  const [expenses, setExpenses] = useStored("expenses", initialExpenses);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
 

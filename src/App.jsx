@@ -10,10 +10,8 @@ import Dashboard from "./pages/dashboard/Dashboard";
 import Products from "./pages/products/Products";
 import Sales from "./pages/sales/Sales";
 import Rentals from "./pages/rentals/Rentals";
-import Purchases from "./pages/purchases/Purchases";
-import Customers from "./pages/customers/Customers";
-import Suppliers from "./pages/suppliers/Suppliers";
-import Expenses from "./pages/expenses/Expenses";
+import Contacts from "./pages/contacts/Contacts";
+import Spending from "./pages/spending/Spending";
 import Payments from "./pages/payments/Payments";
 import Alerts from "./pages/alerts/Alerts";
 import Reports from "./pages/reports/Reports";
@@ -40,12 +38,14 @@ const routes = [
   { path: "products", element: <Products />, roles: OWNER_STAFF },
   { path: "sales", element: <Sales />, roles: OWNER_STAFF },
   { path: "rentals", element: <Rentals />, roles: OWNER_STAFF },
-  { path: "purchases", element: <Purchases />, roles: OWNER_STAFF },
-  { path: "customers", element: <Customers />, roles: OWNER_STAFF },
-  { path: "suppliers", element: <Suppliers />, roles: OWNER_STAFF },
+  { path: "spending", element: <Spending />, roles: OWNER_STAFF },
+  { path: "purchases", element: <Navigate to="/spending?tab=purchases" replace />, roles: OWNER_STAFF },
+  { path: "contacts", element: <Contacts />, roles: OWNER_STAFF },
+  { path: "customers", element: <Navigate to="/contacts?tab=customers" replace />, roles: OWNER_STAFF },
+  { path: "suppliers", element: <Navigate to="/contacts?tab=suppliers" replace />, roles: OWNER_STAFF },
   { path: "sales-billing", element: <Navigate to="/sales" replace />, roles: OWNER_STAFF },
   { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
-  { path: "expenses", element: <Expenses />, roles: OWNER_STAFF },
+  { path: "expenses", element: <Navigate to="/spending?tab=expenses" replace />, roles: OWNER_STAFF },
   { path: "payments", element: <Payments />, roles: OWNER_STAFF },
   { path: "alerts", element: <Alerts />, roles: OWNER_STAFF },
   { path: "reports", element: <Reports />, roles: OWNER_STAFF },

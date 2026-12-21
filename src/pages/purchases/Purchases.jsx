@@ -17,61 +17,9 @@ import {
 } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
-
-const initialPurchases = [
-  {
-    id: "PUR-2026-001",
-    supplier: "Tech Distributors",
-    phone: "9876543210",
-    date: "2026-12-20",
-    items: 5,
-    subtotal: 25000,
-    tax: 4500,
-    discount: 500,
-    total: 29000,
-    paid: 29000,
-    status: "Paid",
-  },
-  {
-    id: "PUR-2026-002",
-    supplier: "Electro Wholesale",
-    phone: "9876543211",
-    date: "2026-12-19",
-    items: 3,
-    subtotal: 18000,
-    tax: 3240,
-    discount: 240,
-    total: 21000,
-    paid: 10000,
-    status: "Partial",
-  },
-  {
-    id: "PUR-2026-003",
-    supplier: "Furniture Suppliers",
-    phone: "9876543212",
-    date: "2026-12-18",
-    items: 8,
-    subtotal: 32000,
-    tax: 5760,
-    discount: 760,
-    total: 37000,
-    paid: 0,
-    status: "Pending",
-  },
-  {
-    id: "PUR-2026-004",
-    supplier: "Camera World",
-    phone: "9876543213",
-    date: "2026-12-16",
-    items: 2,
-    subtotal: 15000,
-    tax: 2700,
-    discount: 700,
-    total: 17000,
-    paid: 17000,
-    status: "Paid",
-  },
-];
+import { useStored } from "../../data/store";
+import { initialPurchases, initialProducts, initialSuppliers } from "../../data/sampleData";
+import { useAddPayment } from "../../data/shop";
 
 const filters = ["All", "Paid", "Partial", "Pending"];
 
@@ -82,8 +30,7 @@ const emptyPurchase = () => ({
   supplier: "",
   phone: "",
   date: new Date().toISOString().slice(0, 10),
-  items: 1,
-  subtotal: "",
+  lines: [{ productId: "", quantity: 1, cost: "" }],
   tax: "0",
   discount: "0",
   paid: "0",
@@ -149,7 +96,11 @@ function SummaryCard({ icon: Icon, tone, label, value, hint }) {
 }
 
 export default function Purchases() {
-  const [purchases, setPurchases] = useState(initialPurchases);
+  const addPayment = useAddPayment();
+  const [purchases, setPurchases] = useStored("purchases", initialPurchases);
+  // Same key as the Products page, so stock stays in step
+  const [products, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [suppliers] = useStored("suppliers", initialSuppliers);
   const [activeFilter, setActiveFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [selectedPurchase, setSelectedPurchase] = useState(null);
@@ -161,6 +112,23 @@ export default function Purchases() {
       ...current,
       [field]: event.target.value,
     }));
+
+  const chooseSupplier = (event) => {
+    const supplier = event.target.value;
+    const match = suppliers.find((s) => s.name === supplier);
+    setNewPurchase((current) => ({ ...current, supplier, phone: match?.phone ?? current.phone }));
+  };
+
+  const setLines = (change) =>
+    setNewPurchase((current) => ({ ...current, lines: change(current.lines) }));
+
+  const updateLine = (index, changes) =>
+    setLines((lines) => lines.map((line, i) => (i === index ? { ...line, ...changes } : line)));
+
+  const linesTotal = newPurchase.lines.reduce(
+    (sum, line) => sum + Number(line.quantity || 0) * Number(line.cost || 0),
+    0
+  );
 
   const filteredPurchases = useMemo(() => {
     return purchases.filter((purchase) => {
@@ -196,7 +164,7 @@ export default function Purchases() {
 
   const formTotal = Math.max(
     0,
-    Number(newPurchase.subtotal || 0) +
+    linesTotal +
       Number(newPurchase.tax || 0) -
       Number(newPurchase.discount || 0)
   );
@@ -204,11 +172,17 @@ export default function Purchases() {
   const handleCreatePurchase = (event) => {
     event.preventDefault();
 
-    const subtotal = Number(newPurchase.subtotal);
+    const subtotal = linesTotal;
     const tax = Number(newPurchase.tax || 0);
     const discount = Number(newPurchase.discount || 0);
     const paid = Number(newPurchase.paid || 0);
-    const items = Number(newPurchase.items);
+    const lines = newPurchase.lines.map((line) => ({
+      productId: line.productId,
+      name: products.find((p) => p.id === line.productId)?.name,
+      quantity: Number(line.quantity),
+      cost: Number(line.cost),
+    }));
+    const items = lines.reduce((sum, line) => sum + line.quantity, 0);
 
     if (
       !newPurchase.supplier.trim() ||
@@ -220,7 +194,8 @@ export default function Purchases() {
       discount < 0 ||
       !Number.isFinite(paid) ||
       !Number.isFinite(items) ||
-      items < 1
+      items < 1 ||
+      lines.some((l) => !l.name || !Number.isInteger(l.quantity) || l.quantity < 1 || l.cost < 0)
     ) {
       return;
     }
@@ -240,6 +215,7 @@ export default function Purchases() {
       phone: newPurchase.phone.trim(),
       date: newPurchase.date,
       items,
+      lines,
       subtotal,
       tax,
       discount,
@@ -249,6 +225,19 @@ export default function Purchases() {
     };
 
     setPurchases((previous) => [purchase, ...previous]);
+    addPayment({ party: purchase.supplier, reference: purchase.id, transactionType: "Purchase", type: "Supplier Payment", amount: paid, date: purchase.date });
+    // Add the stock and remember the latest purchase price
+    setProducts((previous) =>
+      previous.map((product) => {
+        const bought = lines.filter((l) => l.productId === product.id);
+        if (!bought.length) return product;
+        return {
+          ...product,
+          quantity: product.quantity + bought.reduce((sum, l) => sum + l.quantity, 0),
+          purchasePrice: bought[bought.length - 1].cost,
+        };
+      })
+    );
     setShowCreateModal(false);
     setNewPurchase(emptyPurchase());
   };
@@ -570,8 +559,9 @@ export default function Purchases() {
               <input
                 required
                 value={newPurchase.supplier}
-                onChange={setField("supplier")}
-                placeholder="Enter supplier name"
+                onChange={chooseSupplier}
+                list="purchase-suppliers"
+                placeholder="Choose or type a supplier"
                 className={formInput}
               />
             </FormGroup>
@@ -595,29 +585,85 @@ export default function Purchases() {
               />
             </FormGroup>
 
-            <FormGroup label="Number of Items *">
-              <input
-                required
-                type="number"
-                min="1"
-                value={newPurchase.items}
-                onChange={setField("items")}
-                className={formInput}
-              />
-            </FormGroup>
+            <datalist id="purchase-suppliers">
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.name} />
+              ))}
+            </datalist>
 
-            <FormGroup label="Subtotal (₹) *">
-              <input
-                required
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={newPurchase.subtotal}
-                onChange={setField("subtotal")}
-                placeholder="Enter subtotal"
-                className={formInput}
-              />
-            </FormGroup>
+            <div className="col-span-full flex flex-col gap-3">
+              {newPurchase.lines.map((line, index) => (
+                <div
+                  key={index}
+                  className="grid grid-cols-2 items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 min-[701px]:grid-cols-[2fr_80px_120px_auto]"
+                >
+                  <div className="col-span-2 min-[701px]:col-span-1">
+                    <FormGroup label="Product *">
+                      <select
+                        required
+                        value={line.productId}
+                        onChange={(e) =>
+                          updateLine(index, {
+                            productId: e.target.value,
+                            cost: products.find((p) => p.id === e.target.value)?.purchasePrice ?? "",
+                          })
+                        }
+                        className={formInput}
+                      >
+                        <option value="">Choose a product</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.quantity} in stock)
+                          </option>
+                        ))}
+                      </select>
+                    </FormGroup>
+                  </div>
+
+                  <FormGroup label="Qty *">
+                    <input
+                      required
+                      type="number"
+                      min="1"
+                      value={line.quantity}
+                      onChange={(e) => updateLine(index, { quantity: e.target.value })}
+                      className={formInput}
+                    />
+                  </FormGroup>
+
+                  <FormGroup label="Unit cost (₹) *">
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={line.cost}
+                      onChange={(e) => updateLine(index, { cost: e.target.value })}
+                      className={formInput}
+                    />
+                  </FormGroup>
+
+                  <button
+                    type="button"
+                    disabled={newPurchase.lines.length === 1}
+                    onClick={() => setLines((lines) => lines.filter((_, i) => i !== index))}
+                    className="h-10 cursor-pointer text-xs font-semibold text-red-600 disabled:opacity-40"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setLines((lines) => [...lines, { productId: "", quantity: 1, cost: "" }])}
+                className="cursor-pointer self-start text-xs font-semibold text-blue-600"
+              >
+                Add product
+              </button>
+
+              <p className="text-[13px] text-slate-600">Subtotal: <strong>{money(linesTotal)}</strong></p>
+            </div>
 
             <FormGroup label="Tax (₹)">
               <input

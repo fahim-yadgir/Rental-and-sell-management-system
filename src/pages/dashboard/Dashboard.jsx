@@ -4,8 +4,6 @@ import {
   CalendarDays,
   AlertTriangle,
   Wallet,
-  TrendingUp,
-  ArrowUpRight,
   Clock,
   IndianRupee,
   Boxes,
@@ -14,133 +12,96 @@ import {
 } from "lucide-react";
 
 import { useNavigate } from "react-router-dom";
+import { useStored } from "../../data/store";
+import { initialProducts, initialCustomers, initialSales, initialRentals } from "../../data/sampleData";
+import { rentedUnits } from "../../data/shop";
 
-const statistics = [
-  {
-    title: "Total Products",
-    value: "1,248",
-    change: "+8.2%",
-    description: "Compared to last month",
-    icon: Package,
-    color: "blue",
-  },
-  {
-    title: "Total Customers",
-    value: "520",
-    change: "+6.5%",
-    description: "Registered customers",
-    icon: Users,
-    color: "purple",
-  },
-  {
-    title: "Today's Sales",
-    value: "₹24,850",
-    change: "+12.5%",
-    description: "Compared to yesterday",
-    icon: ShoppingCart,
-    color: "green",
-  },
-  {
-    title: "Active Rentals",
-    value: "86",
-    change: "+5.4%",
-    description: "Currently rented items",
-    icon: CalendarDays,
-    color: "orange",
-  },
-];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const sum = (list, value) => list.reduce((total, item) => total + Number(value(item) || 0), 0);
+const rupees = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+const shortDate = (d) =>
+  new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const payStatus = (paid, total) => (paid >= total ? "Paid" : paid > 0 ? "Partial" : "Pending");
 
-const revenueData = [
-  { month: "Jan", sales: 42000, rentals: 18000 },
-  { month: "Feb", sales: 51000, rentals: 22000 },
-  { month: "Mar", sales: 46000, rentals: 25000 },
-  { month: "Apr", sales: 62000, rentals: 28000 },
-  { month: "May", sales: 55000, rentals: 31000 },
-  { month: "Jun", sales: 72000, rentals: 35000 },
-  { month: "Jul", sales: 68000, rentals: 39000 },
-  { month: "Aug", sales: 85000, rentals: 42000 },
-  { month: "Sep", sales: 78000, rentals: 38000 },
-  { month: "Oct", sales: 92000, rentals: 48000 },
-  { month: "Nov", sales: 88000, rentals: 52000 },
-  { month: "Dec", sales: 105000, rentals: 58000 },
-];
+function useDashboardData() {
+  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [customers] = useStored("customers", initialCustomers);
+  const [allSales] = useStored("sales", initialSales);
+  const [rentals] = useStored("rentals", initialRentals);
 
-const transactions = [
-  {
-    id: "INV-2026-001",
-    customer: "Rahul Sharma",
-    type: "Sale",
-    date: "20 Dec 2026",
-    amount: "₹12,500",
-    status: "Paid",
-  },
-  {
-    id: "RNT-2026-014",
-    customer: "Amit Enterprises",
-    type: "Rental",
-    date: "20 Dec 2026",
-    amount: "₹8,000",
-    status: "Pending",
-  },
-  {
-    id: "INV-2026-002",
-    customer: "Priya Deshmukh",
-    type: "Sale",
-    date: "19 Dec 2026",
-    amount: "₹5,400",
-    status: "Paid",
-  },
-  {
-    id: "RNT-2026-013",
-    customer: "Creative Events",
-    type: "Rental",
-    date: "19 Dec 2026",
-    amount: "₹15,000",
-    status: "Partial",
-  },
-];
+  const today = new Date().toLocaleDateString("en-CA");
+  const year = today.slice(0, 4);
+  const sales = allSales.filter((s) => s.status !== "cancelled");
+  const open = rentals.filter((r) => !r.returned);
+  const overdue = open.filter((r) => r.returnDate < today);
+  const active = open.filter((r) => r.startDate <= today && r.returnDate >= today);
 
-const lowStockProducts = [
-  {
-    name: "Wireless Microphone",
-    sku: "MIC-001",
-    stock: 2,
-    minimum: 10,
-  },
-  {
-    name: "LED Projector",
-    sku: "PRJ-002",
-    stock: 3,
-    minimum: 8,
-  },
-  {
-    name: "Office Chair",
-    sku: "CHR-003",
-    stock: 4,
-    minimum: 12,
-  },
-];
+  // Revenue is the invoice value. Refundable rental deposits are not revenue.
+  const rentalValue = (r) => r.total - (r.deposit || 0);
+  const revenueData = MONTHS.map((month, i) => {
+    const key = `${year}-${String(i + 1).padStart(2, "0")}`;
+    return {
+      month,
+      sales: sum(sales.filter((s) => s.date.startsWith(key)), (s) => s.total),
+      rentals: sum(rentals.filter((r) => r.date.startsWith(key)), rentalValue),
+    };
+  });
+  const thisMonth = revenueData[Number(today.slice(5, 7)) - 1];
 
-const upcomingReturns = [
-  {
-    customer: "Amit Enterprises",
-    product: "DSLR Camera",
-    date: "21 Dec 2026",
-    time: "Tomorrow",
-  },
-  {
-    customer: "Creative Events",
-    product: "LED Projector",
-    date: "22 Dec 2026",
-    time: "In 2 days",
-  },
-  {
-    customer: "Rohit Kumar",
-    product: "Wireless Microphone",
-    date: "23 Dec 2026",
-    time: "In 3 days",
-  },
-];
+  const balances = [...sales, ...rentals].map((x) => x.total - x.paid).filter((b) => b > 0.005);
+
+  const transactions = [
+    ...sales.map((s) => ({ ...s, type: "Sale", value: s.total })),
+    ...rentals.map((r) => ({ ...r, type: "Rental", value: r.total })),
+  ]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 5)
+    .map((t) => ({
+      id: t.id,
+      customer: t.customer,
+      type: t.type,
+      date: shortDate(t.date),
+      amount: rupees(t.value),
+      status: payStatus(t.paid, t.value),
+    }));
+
+  const upcomingReturns = [...active]
+    .sort((a, b) => a.returnDate.localeCompare(b.returnDate))
+    .slice(0, 5)
+    .map((r) => {
+      const days = Math.round((new Date(r.returnDate) - new Date(today)) / 86400000);
+      return {
+        id: r.id,
+        customer: r.customer,
+        product: r.items.map((item) => item.name).join(", "),
+        date: shortDate(r.returnDate),
+        time: days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`,
+      };
+    });
+
+  return {
+    todayLabel: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }),
+    year,
+    totalProducts: products.length,
+    totalCustomers: customers.length,
+    todaySales: rupees(sum(sales.filter((s) => s.date === today), (s) => s.total)),
+    activeRentals: active.length,
+    monthlyRevenue: rupees(thisMonth.sales + thisMonth.rentals),
+    yearRevenue: rupees(sum(revenueData, (m) => m.sales + m.rentals)),
+    pendingAmount: rupees(sum(balances, (b) => b)),
+    pendingCount: balances.length,
+    availableUnits: sum(products, (p) =>
+      Math.max(0, p.quantity - rentedUnits(rentals, p.id, today, today, today))
+    ),
+    lowStockProducts: products
+      .filter((p) => p.quantity <= p.minStock)
+      .map((p) => ({ name: p.name, sku: p.code, stock: p.quantity, minimum: p.minStock })),
+    revenueData,
+    transactions,
+    upcomingReturns,
+    overdueCount: overdue.length,
+  };
+}
 
 /* ---------- Tailwind class constants ---------- */
 
@@ -193,8 +154,9 @@ function PanelHeading({ title, subtitle, children }) {
   );
 }
 
-function RevenueChart() {
+function RevenueChart({ revenueData }) {
   const maximum = Math.max(
+    1,
     ...revenueData.map((item) => item.sales + item.rentals)
   );
 
@@ -247,6 +209,15 @@ function RevenueChart() {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const data = useDashboardData();
+  const { lowStockProducts, transactions, upcomingReturns } = data;
+
+  const statistics = [
+    { title: "Total Products", value: data.totalProducts, description: "In your inventory", icon: Package, color: "blue" },
+    { title: "Total Customers", value: data.totalCustomers, description: "Registered customers", icon: Users, color: "purple" },
+    { title: "Today's Sales", value: data.todaySales, description: "Invoiced today", icon: ShoppingCart, color: "green" },
+    { title: "Active Rentals", value: data.activeRentals, description: "Out now and not overdue", icon: CalendarDays, color: "orange" },
+  ];
 
   return (
     <div className="flex min-w-0 flex-col gap-4 text-slate-800 min-[551px]:gap-[22px]">
@@ -265,7 +236,7 @@ export default function Dashboard() {
 
         <div className="hidden items-center gap-[9px] rounded-[7px] border border-slate-200 bg-white px-[13px] py-2.5 text-[10px] text-slate-500 min-[551px]:flex min-[801px]:text-xs">
           <CalendarDays size={16} />
-          <span>20 December 2026</span>
+          <span>{data.todayLabel}</span>
         </div>
       </div>
 
@@ -288,11 +259,6 @@ export default function Dashboard() {
                 >
                   <Icon size={21} />
                 </div>
-
-                <span className="flex items-center gap-[3px] text-[10px] font-semibold text-green-600">
-                  <ArrowUpRight size={14} />
-                  {item.change}
-                </span>
               </div>
 
               <h3 className="text-[25px] font-[750] tracking-[-0.7px] text-slate-900">
@@ -321,11 +287,8 @@ export default function Dashboard() {
 
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-500">Monthly Revenue</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">₹4,85,600</h3>
-            <small className="flex items-center gap-1 text-[10px] text-green-600">
-              <TrendingUp size={12} />
-              14.8% this month
-            </small>
+            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.monthlyRevenue}</h3>
+            <small className="text-[10px] text-slate-400">Sales and rentals this month</small>
           </div>
         </div>
 
@@ -336,9 +299,9 @@ export default function Dashboard() {
 
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-500">Pending Payments</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">₹32,450</h3>
+            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.pendingAmount}</h3>
             <small className="flex items-center gap-1 text-[10px] text-slate-400">
-              12 outstanding invoices
+              {data.pendingCount} outstanding invoices
             </small>
           </div>
         </div>
@@ -350,7 +313,7 @@ export default function Dashboard() {
 
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-500">Available Stock</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">1,084 Units</h3>
+            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.availableUnits.toLocaleString("en-IN")} Units</h3>
             <small className="flex items-center gap-1 text-[10px] text-slate-400">
               Across all products
             </small>
@@ -369,7 +332,7 @@ export default function Dashboard() {
             subtitle="Sales and rental revenue throughout the year"
           >
             <span className="rounded-[5px] border border-slate-200 px-3 py-[7px] text-[11px] text-slate-500">
-              2026
+              {data.year}
             </span>
           </PanelHeading>
 
@@ -377,17 +340,12 @@ export default function Dashboard() {
             <div>
               <span className="text-[11px] text-slate-400">Total Revenue</span>
               <h2 className="mt-[5px] text-2xl font-[750] text-slate-900">
-                ₹14,85,000
+                {data.yearRevenue}
               </h2>
             </div>
-
-            <span className="flex items-center gap-[5px] rounded-[5px] bg-green-50 px-2.5 py-[7px] text-[10px] font-bold text-green-600">
-              <TrendingUp size={14} />
-              18.6%
-            </span>
           </div>
 
-          <RevenueChart />
+          <RevenueChart revenueData={data.revenueData} />
         </section>
 
         <section className={panelClass}>
@@ -527,7 +485,7 @@ export default function Dashboard() {
           {upcomingReturns.map((item) => (
             <div
               className="flex items-center gap-3 border-b border-slate-100 py-[13px]"
-              key={`${item.customer}-${item.product}`}
+              key={item.id}
             >
               <div className="grid size-[38px] min-w-[38px] place-items-center rounded-[7px] bg-blue-50 text-blue-600">
                 <CalendarDays size={19} />
@@ -549,13 +507,14 @@ export default function Dashboard() {
 
       {/* OVERDUE RENTAL NOTICE */}
 
+      {data.overdueCount > 0 && (
       <section className="flex flex-wrap items-start justify-between gap-[15px] rounded-[9px] border border-red-200 bg-[#fff7f7] p-3.5 min-[551px]:flex-nowrap min-[551px]:items-center min-[551px]:px-5 min-[551px]:py-[17px]">
         <div className="grid size-10 min-w-10 place-items-center rounded-lg bg-red-100 text-red-600">
           <AlertTriangle size={21} />
         </div>
 
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-slate-800">7 Overdue Rentals</h3>
+          <h3 className="text-sm font-bold text-slate-800">{data.overdueCount} Overdue Rentals</h3>
           <p className="mt-1 text-xs text-slate-500">
             Some rental items have passed their scheduled return dates.
             Please review them.
@@ -571,6 +530,7 @@ export default function Dashboard() {
           <ChevronRight size={16} />
         </button>
       </section>
+      )}
 
     </div>
   );

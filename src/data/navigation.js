@@ -55,19 +55,9 @@ export const ownerNavigation = [
         icon: CalendarDays,
       },
       {
-        label: "Purchases",
-        path: "/purchases",
-        icon: Truck,
-      },
-      {
-        label: "Customers",
-        path: "/customers",
+        label: "Customers & Suppliers",
+        path: "/contacts",
         icon: Users,
-      },
-      {
-        label: "Suppliers",
-        path: "/suppliers",
-        icon: Building2,
       },
     ],
   },
@@ -75,8 +65,8 @@ export const ownerNavigation = [
     title: "FINANCE",
     items: [
       {
-        label: "Expenses",
-        path: "/expenses",
+        label: "Purchases & Expenses",
+        path: "/spending",
         icon: Wallet,
       },
       {

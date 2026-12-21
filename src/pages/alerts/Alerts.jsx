@@ -30,86 +30,7 @@ import {
   summaryTones,
   toolbarClass,
 } from "../../components/ui/common";
-
-const initialAlerts = [
-  {
-    id: 1,
-    title: "Rental Return Due Soon",
-    message: "Rahul Sharma's rental order RNT-001 is due for return.",
-    category: "Rental",
-    priority: "Medium",
-    date: "2026-12-20",
-    time: "09:30 AM",
-    read: false,
-    reference: "RNT-001",
-  },
-  {
-    id: 2,
-    title: "Overdue Rental",
-    message: "Vikram Patel has not returned the rented equipment.",
-    category: "Rental",
-    priority: "High",
-    date: "2026-12-19",
-    time: "10:15 AM",
-    read: false,
-    reference: "RNT-002",
-  },
-  {
-    id: 3,
-    title: "Low Stock Alert",
-    message: "Wireless Keyboard stock is below the minimum quantity.",
-    category: "Inventory",
-    priority: "High",
-    date: "2026-12-19",
-    time: "11:00 AM",
-    read: false,
-    reference: "PRD-001",
-  },
-  {
-    id: 4,
-    title: "Payment Pending",
-    message: "Customer Neha Gupta has an outstanding payment.",
-    category: "Payment",
-    priority: "Medium",
-    date: "2026-12-18",
-    time: "02:20 PM",
-    read: true,
-    reference: "INV-003",
-  },
-  {
-    id: 5,
-    title: "Product Expiry Reminder",
-    message: "A product batch is approaching its configured expiry date.",
-    category: "Expiry",
-    priority: "Medium",
-    date: "2026-12-18",
-    time: "04:10 PM",
-    read: false,
-    reference: "PRD-005",
-  },
-  {
-    id: 6,
-    title: "Rental Return Reminder",
-    message: "Amit Kumar's rental order is due for return tomorrow.",
-    category: "Rental",
-    priority: "Low",
-    date: "2026-12-17",
-    time: "09:00 AM",
-    read: true,
-    reference: "RNT-005",
-  },
-  {
-    id: 7,
-    title: "Supplier Payment Pending",
-    message: "Payment to ABC Traders is still pending.",
-    category: "Payment",
-    priority: "High",
-    date: "2026-12-16",
-    time: "12:30 PM",
-    read: false,
-    reference: "PUR-002",
-  },
-];
+import { useAlerts } from "../../data/shop";
 
 const categoryOptions = [
   "Rental",
@@ -134,7 +55,7 @@ const getCategoryIcon = (category) => {
 };
 
 export default function Alerts() {
-  const [alerts, setAlerts] = useState(initialAlerts);
+  const [alerts, setAlerts] = useAlerts();
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");

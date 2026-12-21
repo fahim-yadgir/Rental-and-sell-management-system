@@ -27,54 +27,8 @@ import {
   panelClass,
   textareaClass,
 } from "../../components/ui/common";
-
-const defaultSettings = {
-  business: {
-    name: "My Business",
-    owner: "Business Owner",
-    phone: "",
-    email: "",
-    address: "",
-    city: "",
-    state: "",
-    pincode: "",
-    gstin: "",
-  },
-  invoice: {
-    prefix: "INV",
-    nextNumber: "1001",
-    footer: "Thank you for your business!",
-    showLogo: true,
-    showGst: true,
-  },
-  tax: {
-    enabled: true,
-    gstRate: "18",
-    taxLabel: "GST",
-    pricesIncludeTax: false,
-  },
-  rental: {
-    defaultUnit: "Daily",
-    gracePeriod: "0",
-    lateFee: "100",
-    depositRequired: true,
-    allowPartialReturn: true,
-  },
-  notifications: {
-    lowStock: true,
-    upcomingRental: true,
-    overdueRental: true,
-    pendingPayment: true,
-    expiry: true,
-  },
-  whatsapp: {
-    enabled: false,
-    number: "",
-    rentalReminder: true,
-    paymentReminder: true,
-    invoiceSharing: true,
-  },
-};
+import { useStored } from "../../data/store";
+import { defaultSettings } from "../../data/sampleData";
 
 const sections = [
   { id: "business", label: "Business Profile", icon: Store },
@@ -88,7 +42,7 @@ const sections = [
 
 export default function Settings() {
   const [activeSection, setActiveSection] = useState("business");
-  const [settings, setSettings] = useState(defaultSettings);
+  const [settings, setSettings] = useStored("settings", defaultSettings);
   const [toast, setToast] = useState("");
 
   const updateSection = (section, field, value) => {
@@ -109,8 +63,7 @@ export default function Settings() {
   const handleSave = (e) => {
     e.preventDefault();
 
-    // Frontend demo only. Backend persistence will be added later.
-    showToast("Settings saved in this demo session.");
+    showToast("Settings saved.");
   };
 
   // Text / number / select input bound to settings[section][field]
