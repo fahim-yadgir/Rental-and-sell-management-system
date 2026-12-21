@@ -1,3 +1,6 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { receiptMessage } from "../../data/messages";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useMemo, useState } from "react";
 import {
   Plus,
@@ -46,7 +49,7 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
-import { initialPayments, initialExpenses } from "../../data/sampleData";
+import { initialPayments, initialExpenses, initialCustomers, initialSuppliers } from "../../data/sampleData";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 
 const emptyForm = {
@@ -71,6 +74,9 @@ export default function Payments() {
   const [payments, setPayments] = useStored("payments", initialPayments);
   const [expenses] = useStored("expenses", initialExpenses);
   const [search, setSearch] = useState("");
+  const [customers] = useStored("customers", initialCustomers);
+  const [suppliers] = useStored("suppliers", initialSuppliers);
+  const phoneOf = (name) => [...customers, ...suppliers].find((c) => c.name === name)?.phone;
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
@@ -99,6 +105,7 @@ export default function Payments() {
 
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
+  const [share, setShare] = useState(null);
 
   const notify = (message) => {
     setToast(message);
@@ -210,6 +217,7 @@ export default function Payments() {
         )
       );
 
+      setShare(receiptMessage(paymentData, phoneOf(paymentData.party)));
       notify("Payment updated successfully.");
     } else {
       const newPayment = {
@@ -219,6 +227,7 @@ export default function Payments() {
 
       setPayments((previous) => [newPayment, ...previous]);
 
+      setShare(receiptMessage(paymentData, phoneOf(paymentData.party)));
       notify("Payment added successfully.");
     }
 
@@ -656,6 +665,9 @@ export default function Payments() {
           <DetailRows
             rows={[
               ["Party Name", selectedPayment.party],
+              ...(phoneOf(selectedPayment.party)
+                ? [["Phone", <span className="inline-flex items-center gap-1.5">{phoneOf(selectedPayment.party)}<WhatsAppButton phone={phoneOf(selectedPayment.party)} message={`Hello ${selectedPayment.party},`} /></span>]]
+                : []),
               ["Payment Type", selectedPayment.type],
               ["Transaction Type", selectedPayment.transactionType],
               ["Reference", selectedPayment.reference || "—"],
@@ -685,6 +697,7 @@ export default function Payments() {
           </div>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

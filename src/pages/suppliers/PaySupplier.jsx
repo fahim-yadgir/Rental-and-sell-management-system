@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { supplierPaymentMessage } from "../../data/messages";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { btnPrimary, btnSecondary, formInput } from "../../components/ui/classes";
@@ -63,7 +64,7 @@ export default function PaySupplier({ supplier, setSuppliers, onClose, onPaid })
       addPayment({ ...payment, reference: supplier.id, amount: left });
     }
 
-    onPaid(`${money(value)} paid to ${supplier.name}.`);
+    onPaid(`${money(value)} paid to ${supplier.name}.`, supplierPaymentMessage(supplier, value, method));
     onClose();
   };
 

@@ -1,5 +1,8 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { saleMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Receipt,
   Plus,
@@ -132,6 +135,7 @@ export default function Sales() {
 
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
+  const [share, setShare] = useState(null);
 
   const selectedSale = sales.find((sale) => sale.id === selectedId) || null;
 
@@ -384,6 +388,7 @@ export default function Sales() {
       addCustomer(updated.customer, updated.phone);
       setShowCreate(false);
       setEditingId(null);
+      setShare(saleMessage(updated, "Updated invoice"));
       notify("Sale updated.");
       return;
     }
@@ -436,6 +441,7 @@ export default function Sales() {
       previous.map((p) => (sold[p.id] ? { ...p, quantity: p.quantity - sold[p.id] } : p))
     );
     setShowCreate(false);
+    setShare(saleMessage(newSale));
     notify("Sale created successfully.");
   };
 
@@ -482,6 +488,7 @@ export default function Sales() {
     }
     setCashPart("");
     setPayAmount("");
+    setShare(paymentMessage({ ...selectedSale, paid: round2(selectedSale.paid + amount) }, amount, payMethod));
     notify("Payment recorded.");
   };
 
@@ -1119,7 +1126,7 @@ export default function Sales() {
           <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 min-[481px]:grid-cols-4">
             {[
               ["Customer", selectedSale.customer],
-              ["Phone", selectedSale.phone],
+              ["Phone", <span className="inline-flex items-center gap-1.5">{selectedSale.phone}<WhatsAppButton phone={selectedSale.phone} message={`Hello ${selectedSale.customer},`} /></span>],
               ["Invoice Date", formatDate(selectedSale.date)],
               ["Status", <span className="capitalize">{selectedSale.status}</span>],
             ].map(([label, value]) => (
@@ -1257,6 +1264,15 @@ export default function Sales() {
               Close
             </button>
 
+            {selectedSale.status !== "cancelled" && (
+              <WhatsAppButton
+                phone={selectedSale.phone}
+                option="invoiceSharing"
+                label="Send Bill"
+                message={`Hello ${selectedSale.customer},\nInvoice ${selectedSale.id} dated ${selectedSale.date}\nItems: ${selectedSale.items.map((item) => `${item.name} x ${item.quantity}`).join(", ")}\nTotal: ₹${selectedSale.total}\nPaid: ₹${selectedSale.paid}\nBalance: ₹${Math.max(0, Math.round((selectedSale.total - selectedSale.paid) * 100) / 100)}`}
+              />
+            )}
+
             <button
               className={`${btnPrimary} w-full min-[481px]:w-auto`}
               onClick={() => printInvoice(selectedSale)}
@@ -1267,6 +1283,7 @@ export default function Sales() {
           </div>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

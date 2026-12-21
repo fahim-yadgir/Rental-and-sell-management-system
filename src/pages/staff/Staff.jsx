@@ -1,3 +1,6 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { contactMessage } from "../../data/messages";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useMemo, useState } from "react";
 import {
   Users,
@@ -58,6 +61,7 @@ export default function Staff() {
   const [editingStaff, setEditingStaff] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
+  const [share, setShare] = useState(null);
 
   const showToast = (message) => {
     setToast(message);
@@ -152,6 +156,7 @@ export default function Staff() {
         )
       );
 
+      setShare(contactMessage(form, "staff"));
       showToast("Staff details updated successfully.");
     } else {
       if (!form.password.trim() || form.password.length < 6) {
@@ -171,6 +176,7 @@ export default function Staff() {
       };
 
       setStaff((previous) => [newMember, ...previous]);
+      setShare(contactMessage(form, "staff"));
       showToast("Staff member added successfully.");
     }
 
@@ -355,7 +361,7 @@ export default function Staff() {
                   </div>
                 </td>
 
-                <td className={`${tdClass} text-slate-600`}>{member.phone}</td>
+                <td className={`${tdClass} text-slate-600`}><span className="inline-flex items-center gap-1.5">{member.phone}<WhatsAppButton phone={member.phone} message={`Hello ${member.name},`} /></span></td>
 
                 <td className={tdClass}>
                   <StatusBadge tone="blue">{member.role}</StatusBadge>
@@ -557,7 +563,7 @@ export default function Staff() {
           <div className="border-t border-slate-200">
             {[
               [Mail, "Email", showDetails.email],
-              [Phone, "Phone", showDetails.phone],
+              [Phone, "Phone", <span className="inline-flex items-center gap-1.5">{showDetails.phone}<WhatsAppButton phone={showDetails.phone} message={`Hello ${showDetails.name},`} /></span>],
               [ShieldCheck, "Role", showDetails.role],
               [CalendarDays, "Joined", showDetails.joined],
               [Clock, "Last Active", showDetails.lastActive],
@@ -596,6 +602,7 @@ export default function Staff() {
           </div>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

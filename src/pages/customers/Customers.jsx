@@ -1,5 +1,8 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { contactMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Users,
   UserPlus,
@@ -106,6 +109,7 @@ export default function Customers() {
 
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [toast, setToast] = useState("");
+  const [share, setShare] = useState(null);
 
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -197,6 +201,7 @@ export default function Customers() {
         )
       );
 
+      setShare(contactMessage(form, "customer"));
       showToast("Customer updated successfully.");
     } else {
       const newCustomer = {
@@ -209,6 +214,7 @@ export default function Customers() {
       };
 
       setCustomers((previous) => [newCustomer, ...previous]);
+      setShare(contactMessage(form, "customer"));
       showToast("Customer added successfully.");
     }
 
@@ -430,7 +436,7 @@ export default function Customers() {
                     <div className="flex flex-col gap-1.5 text-slate-600">
                       <span className="flex items-center gap-1.5">
                         <Phone size={13} className="text-slate-400" />
-                        {customer.phone}
+                        <span className="inline-flex items-center gap-1.5">{customer.phone}<WhatsAppButton phone={customer.phone} message={customer.outstanding > 0 ? `Hello ${customer.name},\nThis is a reminder that ₹${customer.outstanding} is pending on your account.` : `Hello ${customer.name},`} /></span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Mail size={13} className="text-slate-400" />
@@ -606,7 +612,7 @@ export default function Customers() {
 
           <div className="grid grid-cols-1 gap-x-5 border-t border-slate-200 min-[481px]:grid-cols-2">
             {[
-              [Phone, "Phone", selectedCustomer.phone],
+              [Phone, "Phone", <span className="inline-flex items-center gap-1.5">{selectedCustomer.phone}<WhatsAppButton phone={selectedCustomer.phone} message={selectedCustomer.outstanding > 0 ? `Hello ${selectedCustomer.name},\nThis is a reminder that ₹${selectedCustomer.outstanding} is pending on your account.` : `Hello ${selectedCustomer.name},`} /></span>],
               [Mail, "Email", selectedCustomer.email || "Not provided"],
               [MapPin, "Address", selectedCustomer.address || "Not provided"],
               [CalendarDays, "Joined", selectedCustomer.joined],
@@ -646,6 +652,7 @@ export default function Customers() {
           </button>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

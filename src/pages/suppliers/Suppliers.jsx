@@ -1,3 +1,6 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { contactMessage } from "../../data/messages";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useMemo, useState } from "react";
 import PaySupplier from "./PaySupplier";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
@@ -108,6 +111,7 @@ export default function Suppliers() {
 
   const [selectedSupplier, setSelectedSupplier] = useState(null);
   const [toast, setToast] = useState("");
+  const [share, setShare] = useState(null);
   const [payingSupplier, setPayingSupplier] = useState(null);
 
   const setField = (field) => (event) =>
@@ -204,6 +208,7 @@ export default function Suppliers() {
         )
       );
 
+      setShare(contactMessage(form, "supplier"));
       showToast("Supplier updated successfully.");
     } else {
       const newSupplier = {
@@ -218,6 +223,7 @@ export default function Suppliers() {
 
       setSuppliers((previous) => [newSupplier, ...previous]);
 
+      setShare(contactMessage(form, "supplier"));
       showToast("Supplier added successfully.");
     }
 
@@ -446,7 +452,7 @@ export default function Suppliers() {
                       </strong>
                       <span className="flex items-center gap-1.5">
                         <Phone size={13} className="text-slate-400" />
-                        {supplier.phone}
+                        <span className="inline-flex items-center gap-1.5">{supplier.phone}<WhatsAppButton phone={supplier.phone} message={`Hello ${supplier.name},`} /></span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Mail size={13} className="text-slate-400" />
@@ -624,7 +630,10 @@ export default function Suppliers() {
           supplier={payingSupplier}
           setSuppliers={setSuppliers}
           onClose={() => setPayingSupplier(null)}
-          onPaid={showToast}
+          onPaid={(text, details) => {
+            showToast(text);
+            setShare(details);
+          }}
         />
       )}
 
@@ -655,7 +664,7 @@ export default function Suppliers() {
                 "Contact Person",
                 selectedSupplier.contactPerson || "Not provided",
               ],
-              [Phone, "Phone", selectedSupplier.phone],
+              [Phone, "Phone", <span className="inline-flex items-center gap-1.5">{selectedSupplier.phone}<WhatsAppButton phone={selectedSupplier.phone} message={`Hello ${selectedSupplier.name},`} /></span>],
               [Mail, "Email", selectedSupplier.email || "Not provided"],
               [MapPin, "Address", selectedSupplier.address || "Not provided"],
               [CalendarDays, "Joined", selectedSupplier.joined],
@@ -696,6 +705,7 @@ export default function Suppliers() {
           </button>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

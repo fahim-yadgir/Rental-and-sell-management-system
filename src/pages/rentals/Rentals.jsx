@@ -1,5 +1,8 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Plus,
   Download,
@@ -211,6 +214,7 @@ export default function Rentals() {
 
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
+  const [share, setShare] = useState(null);
 
   const notify = (message) => {
     setToast(message);
@@ -498,6 +502,7 @@ export default function Rentals() {
       addCustomer(updated.customer, updated.phone);
       setShowCreate(false);
       setEditingId(null);
+      setShare(rentalMessage(updated, "Updated rental"));
       notify("Rental updated.");
       return;
     }
@@ -542,6 +547,7 @@ export default function Rentals() {
       addPayment({ ...firstPayment, amount: paid, method: newMethod });
     }
     setShowCreate(false);
+    setShare(rentalMessage(rental));
     notify("Rental created successfully.");
   };
 
@@ -586,6 +592,7 @@ export default function Rentals() {
     }
     setCashPart("");
     setPayAmount("");
+    setShare(paymentMessage({ ...selected, paid: round2(selected.paid + amount) }, amount, payMethod));
     notify("Payment recorded.");
   };
 
@@ -634,6 +641,7 @@ export default function Rentals() {
       });
     }
     setReturnId(null);
+    setShare(rentalMessage({ ...returning, lateFee, total: round2(returning.total + lateFee), depositRefunded: returning.deposit > 0 && refundDeposit }, "Rental returned"));
     notify("Rental marked as returned.");
   };
 
@@ -1420,7 +1428,7 @@ export default function Rentals() {
           <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 min-[481px]:grid-cols-3">
             {[
               ["Customer", selected.customer],
-              ["Phone", selected.phone],
+              ["Phone", <span className="inline-flex items-center gap-1.5">{selected.phone}<WhatsAppButton phone={selected.phone} message={`Hello ${selected.customer},`} /></span>],
               ["Invoice Date", formatDate(selected.date)],
               ["Rental Start", formatDate(selected.startDate)],
               ["Expected Return", formatDate(selected.returnDate)],
@@ -1582,6 +1590,24 @@ export default function Rentals() {
               Close
             </button>
 
+            {!selected.cancelled && (
+              <WhatsAppButton
+                phone={selected.phone}
+                option="invoiceSharing"
+                label="Send Bill"
+                message={`Hello ${selected.customer},\nRental bill ${selected.id} dated ${selected.date}\nItems: ${selected.items.map((item) => `${item.name} x ${item.quantity}`).join(", ")}\nTotal: ₹${selected.total}\nPaid: ₹${selected.paid}\nBalance: ₹${Math.max(0, Math.round((selected.total - selected.paid) * 100) / 100)}`}
+              />
+            )}
+
+            {!selected.cancelled && !selected.returned && (
+              <WhatsAppButton
+                phone={selected.phone}
+                option="rentalReminder"
+                label="Return Reminder"
+                message={`Hello ${selected.customer},\nThis is a reminder that rental ${selected.id} is due for return on ${selected.returnDate}.\nItems: ${selected.items.map((item) => `${item.name} x ${item.quantity}`).join(", ")}`}
+              />
+            )}
+
             <button
               className={`${btnSecondary} w-full min-[481px]:w-auto`}
               onClick={() => printInvoice(selected)}
@@ -1671,6 +1697,7 @@ export default function Rentals() {
           </div>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

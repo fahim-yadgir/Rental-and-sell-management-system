@@ -1,3 +1,6 @@
+import SharePrompt from "../../components/ui/SharePrompt";
+import { purchaseMessage } from "../../data/messages";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import {
@@ -105,6 +108,7 @@ export default function Purchases() {
   const [suppliers] = useStored("suppliers", initialSuppliers);
   const [activeFilter, setActiveFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [share, setShare] = useState(null);
   const [selectedPurchase, setSelectedPurchase] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newPurchase, setNewPurchase] = useState(emptyPurchase);
@@ -160,6 +164,7 @@ export default function Purchases() {
       type: "Supplier Payment",
       amount,
     });
+    setShare(purchaseMessage(updated, "Payment made for purchase"));
     setSelectedPurchase(updated);
     setPayAmount("");
   };
@@ -289,6 +294,7 @@ export default function Purchases() {
     };
 
     setPurchases((previous) => [purchase, ...previous]);
+    setShare(purchaseMessage(purchase));
     addSupplier(purchase.supplier, purchase.phone);
     addPayment({ party: purchase.supplier, reference: purchase.id, transactionType: "Purchase", type: "Supplier Payment", amount: paid, date: purchase.date });
     // Add the stock and remember the latest purchase price
@@ -574,7 +580,7 @@ export default function Purchases() {
           <div className="grid grid-cols-1 gap-x-5 border-t border-slate-200 min-[481px]:grid-cols-2">
             {[
               ["Supplier", selectedPurchase.supplier],
-              ["Phone", selectedPurchase.phone || "Not provided"],
+              ["Phone", <span className="inline-flex items-center gap-1.5">{selectedPurchase.phone || "Not provided"}<WhatsAppButton phone={selectedPurchase.phone} message={`Hello ${selectedPurchase.supplier},\nRegarding purchase ${selectedPurchase.id}.`} /></span>],
               ["Purchase date", selectedPurchase.date],
               ["Number of items", selectedPurchase.items],
               ["Subtotal", money(selectedPurchase.subtotal)],
@@ -825,6 +831,7 @@ export default function Purchases() {
           </form>
         </Modal>
       )}
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

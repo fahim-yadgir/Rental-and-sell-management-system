@@ -25,6 +25,7 @@ import {
   tdClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import { initialSales, initialRentals, initialPurchases, initialExpenses } from "../../data/sampleData";
 
 const statusOf = (paid, total) =>
@@ -59,29 +60,15 @@ export default function Reports() {
     ].sort((a, b) => b.date.localeCompare(a.date));
   }, [sales, rentals, purchases, expenses]);
   const [activeReport, setActiveReport] = useState("All");
-  const [dateRange, setDateRange] = useState("all");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [search, setSearch] = useState("");
 
   const filteredRecords = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const startDate = new Date(today);
-
-    if (dateRange === "7days") {
-      startDate.setDate(today.getDate() - 7);
-    } else if (dateRange === "30days") {
-      startDate.setDate(today.getDate() - 30);
-    } else if (dateRange === "90days") {
-      startDate.setDate(today.getDate() - 90);
-    }
-
     return records.filter((record) => {
       const matchesType =
         activeReport === "All" || record.type === activeReport;
 
-      const recordDate = new Date(record.date + "T00:00:00");
-      const matchesDate =
-        dateRange === "all" || recordDate >= startDate;
+      const matchesDate = inDateRange(record.date, dateFilter);
 
       const matchesSearch =
         record.reference.toLowerCase().includes(search.toLowerCase()) ||
@@ -89,7 +76,7 @@ export default function Reports() {
 
       return matchesType && matchesDate && matchesSearch;
     });
-  }, [records, activeReport, dateRange, search]);
+  }, [records, activeReport, dateFilter, search]);
 
   const totals = useMemo(() => {
     const sales = filteredRecords
@@ -226,35 +213,15 @@ export default function Reports() {
         </button>
       </PageHeader>
 
-      {/* FILTER BAR */}
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
-      <div className="flex flex-col gap-2.5 min-[701px]:flex-row min-[701px]:items-center min-[701px]:gap-4">
-        <div className="relative">
-          <CalendarDays
-            size={17}
-            className="pointer-events-none absolute top-1/2 left-[11px] -translate-y-1/2 text-slate-400"
-          />
-
-          <select
-            value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
-            className={`${formInput} pl-[34px] min-[701px]:w-[200px]`}
-          >
-            <option value="all">All Time</option>
-            <option value="7days">Last 7 Days</option>
-            <option value="30days">Last 30 Days</option>
-            <option value="90days">Last 90 Days</option>
-          </select>
-        </div>
-
-        <input
-          type="text"
-          placeholder="Search reference or party..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className={`${formInput} min-[701px]:w-[300px]`}
-        />
-      </div>
+      <input
+        type="text"
+        placeholder="Search reference or party..."
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className={`${formInput} min-[701px]:w-[300px]`}
+      />
 
       {/* SUMMARY CARDS */}
 
