@@ -140,6 +140,7 @@ export default function Purchases() {
 
   const [payAmount, setPayAmount] = useState("");
   const [showNewProduct, setShowNewProduct] = useState(false);
+  const [formError, setFormError] = useState("");
 
   // Saves the product and puts it on the first empty line, or a new one
   const addNewProduct = (product) => {
@@ -268,8 +269,11 @@ export default function Purchases() {
 
   const handleCreatePurchase = async (event) => {
     event.preventDefault();
+    setFormError("");
 
-    const subtotal = linesTotal;
+    // Rounded to paise, so 3 × 33.10 is exactly 99.30
+    const round = (n) => Math.round(n * 100) / 100;
+    const subtotal = round(linesTotal);
     const tax = Number(newPurchase.tax || 0);
     const discount = Number(newPurchase.discount || 0);
     const paid = Number(newPurchase.paid || 0);
@@ -282,25 +286,27 @@ export default function Purchases() {
     }));
     const items = lines.reduce((sum, line) => sum + line.quantity, 0);
 
-    if (
-      !newPurchase.supplier.trim() ||
-      !Number.isFinite(subtotal) ||
-      subtotal <= 0 ||
-      !Number.isFinite(tax) ||
-      tax < 0 ||
-      !Number.isFinite(discount) ||
-      discount < 0 ||
-      !Number.isFinite(paid) ||
-      !Number.isFinite(items) ||
-      items < 1 ||
-      lines.some((l) => !l.name || !Number.isInteger(l.quantity) || l.quantity < 1 || l.cost < 0)
-    ) {
-      return;
-    }
+    const total = round(subtotal + tax - discount);
 
-    const total = subtotal + tax - discount;
+    // Say what is wrong instead of silently not saving
+    const error = !newPurchase.supplier.trim()
+      ? "Enter the supplier name."
+      : lines.some((l) => !l.name)
+      ? "Choose a product on every line."
+      : lines.some((l) => !Number.isInteger(l.quantity) || l.quantity < 1)
+      ? "Quantity must be a whole number, 1 or more."
+      : lines.some((l) => !(l.cost >= 0))
+      ? "Unit cost cannot be negative."
+      : !(tax >= 0) || !(discount >= 0) || !(paid >= 0)
+      ? "Tax, discount and amount paid cannot be negative."
+      : !(total > 0)
+      ? "Purchase total must be more than ₹0. Check the unit cost and discount."
+      : paid > total
+      ? `Amount paid cannot be more than the total of ${money(total)}.`
+      : "";
 
-    if (total <= 0 || paid < 0 || paid > total) {
+    if (error) {
+      setFormError(error);
       return;
     }
 
@@ -413,7 +419,10 @@ export default function Purchases() {
 
         <button
           className={`${btnPrimary} w-full min-[701px]:w-auto`}
-          onClick={() => setShowCreateModal(true)}
+          onClick={() => {
+            setFormError("");
+            setShowCreateModal(true);
+          }}
         >
           <Plus size={17} />
           Add Purchase
@@ -850,6 +859,10 @@ export default function Purchases() {
                 {money(formTotal)}
               </strong>
             </div>
+
+            {formError && (
+              <p role="alert" className="col-span-full text-xs font-semibold text-red-600">{formError}</p>
+            )}
 
             <div className="col-span-full flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-3 min-[481px]:flex-row min-[481px]:justify-end">
               <button
