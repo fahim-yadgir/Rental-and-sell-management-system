@@ -3,6 +3,7 @@ import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Plus,
@@ -46,6 +47,7 @@ import {
 } from "../../components/ui/common";
 import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
+import { useCan } from "../../data/useCan";
 import { defaultSettings, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
 import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
 
@@ -180,6 +182,9 @@ const emptyForm = () => ({
 });
 
 export default function StaffRentals() {
+  const can = useCan();
+  const mayCreate = can("rentals", "create");
+  const mayCollect = can("rentals", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [rentals, setRentals] = useStored("rentals", initialRentals);
@@ -188,12 +193,13 @@ export default function StaffRentals() {
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
   const [editingId, setEditingId] = useState(null);
-  const [, setPayments] = useStored("payments", initialPayments);
+  const [payments, setPayments] = useStored("payments", initialPayments);
   const editing = rentals.find((r) => r.id === editingId) || null;
   const rentable = products.filter((p) => p.type !== "Sell");
   const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
   const [filter, setFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   // Narrows the Active list to rentals due within a number of days
@@ -297,7 +303,10 @@ export default function StaffRentals() {
   const activeCount = countOf("active");
   const overdueCount = countOf("overdue");
   const rentalRevenue = round2(
-    datedList.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
+    methodFilter === "all"
+      ? datedList.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
+      : payments.filter((payment) => datedList.some((rental) => rental.id === payment.reference) && payment.type === "Customer Payment" && payment.status === "Completed" && payment.method === methodFilter)
+          .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
   );
   const outstanding = round2(
     datedList.reduce((sum, rental) => sum + rental.balance, 0)
@@ -415,6 +424,10 @@ export default function StaffRentals() {
 
   const createRental = async (event) => {
     event.preventDefault();
+    if (!mayCreate || (!mayCollect && Number(form.paid) > 0)) {
+      notify("You do not have permission for this.");
+      return;
+    }
 
     if (!form.customer.trim() || !form.phone.trim()) {
       notify("Customer name and phone are required.");
@@ -508,7 +521,7 @@ export default function StaffRentals() {
       return;
     }
 
-    const split = newMethod === "Cash + UPI" && paid > 0;
+    const split = newMethod === "Cash + Online" && paid > 0;
     const cashNow = round2(newCash);
     if (split && !(cashNow > 0 && cashNow < paid)) {
       notify("Cash amount must be more than 0 and less than the amount paid.");
@@ -545,7 +558,7 @@ export default function StaffRentals() {
     const firstPayment = { party: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", date: rental.date };
     if (split) {
       addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
-      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "UPI" });
+      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
     } else {
       addPayment({ ...firstPayment, amount: paid, method: newMethod });
     }
@@ -573,7 +586,7 @@ export default function StaffRentals() {
     }
 
     const cash = round2(cashPart);
-    if (payMethod === "Cash + UPI" && !(cash > 0 && cash < amount)) {
+    if (payMethod === "Cash + Online" && !(cash > 0 && cash < amount)) {
       notify("Cash amount must be more than 0 and less than the amount being paid.");
       return;
     }
@@ -589,9 +602,9 @@ export default function StaffRentals() {
     );
 
     const entry = { party: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental" };
-    if (payMethod === "Cash + UPI") {
+    if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
-      addPayment({ ...entry, amount: round2(amount - cash), method: "UPI" });
+      addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
     } else {
       addPayment({ ...entry, amount, method: payMethod });
     }
@@ -872,13 +885,18 @@ export default function StaffRentals() {
           Export CSV
         </button>
 
-        <button className={btnPrimary} onClick={openCreate}>
-          <Plus size={16} />
-          Create Rental
-        </button>
+        {mayCreate && (
+          <button className={btnPrimary} onClick={openCreate}>
+            <Plus size={16} />
+            Create Rental
+          </button>
+        )}
       </PageHeader>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* RENTAL LIST */}
 
@@ -992,7 +1010,7 @@ export default function StaffRentals() {
 
               <td className={`${tdClass} font-semibold text-red-600`}>
                 {currency(rental.balance)}
-                {rental.balance > 0.005 && (
+                {mayCollect && rental.balance > 0.005 && (
                     <button
                       type="button"
                       className="ml-2 cursor-pointer rounded-md border-0 bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
@@ -1285,7 +1303,7 @@ export default function StaffRentals() {
                   min="0"
                   value={form.paid}
                   onChange={setField("paid")}
-                  disabled={!!editingId}
+                  disabled={!!editingId || !mayCollect}
                   className={formInput}
                 />
               </FormGroup>
@@ -1297,18 +1315,18 @@ export default function StaffRentals() {
                     onChange={(event) => setNewMethod(event.target.value)}
                     className={formInput}
                   >
-                    {["Cash", "UPI", "Card", "Bank Transfer", "Cash + UPI"].map((name) => (
+                    {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                       <option key={name}>{name}</option>
                     ))}
                   </select>
                 </FormGroup>
               )}
 
-              {!editingId && newMethod === "Cash + UPI" && !(paid > 0) && (
-                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and UPI.</p>
+              {!editingId && newMethod === "Cash + Online" && !(paid > 0) && (
+                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and online.</p>
               )}
 
-              {!editingId && paid > 0 && newMethod === "Cash + UPI" && (
+              {!editingId && paid > 0 && newMethod === "Cash + Online" && (
                 <FormGroup label="Cash part (₹)">
                   <input
                     required
@@ -1476,6 +1494,7 @@ export default function StaffRentals() {
                 ["Discount", `- ${currency(selected.discount)}`],
                 ["Tax", currency(selected.tax)],
                 ["Security Deposit", currency(selected.deposit)],
+                ...(selected.lateFee > 0 ? [["Late Fee", currency(selected.lateFee)]] : []),
                 ["Total", currency(selected.total), { strong: true }],
                 ["Paid", currency(selected.paid)],
                 ["Balance Due", currency(selected.balance), { tone: "red" }],
@@ -1483,7 +1502,7 @@ export default function StaffRentals() {
             />
           </div>
 
-          {selected.balance > 0 && (
+          {mayCollect && selected.balance > 0 && (
             <form
               onSubmit={recordPayment}
               className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
@@ -1510,13 +1529,13 @@ export default function StaffRentals() {
                   onChange={(event) => setPayMethod(event.target.value)}
                   className={formInput}
                 >
-                  {["Cash", "UPI", "Card", "Bank Transfer", "Cash + UPI"].map((name) => (
+                  {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                     <option key={name}>{name}</option>
                   ))}
                 </select>
               </label>
 
-              {payMethod === "Cash + UPI" && (
+              {payMethod === "Cash + Online" && (
                 <label className="flex flex-col gap-[7px] text-[11px] font-semibold text-slate-700">
                   Cash part (₹)
                   <input
@@ -1577,7 +1596,7 @@ export default function StaffRentals() {
               Print Invoice
             </button>
 
-            {!selected.returned && (
+            {can("rentals", "returnRental") && !selected.returned && (
               <button
                 className={`${btnPrimary} w-full min-[481px]:w-auto`}
                 onClick={() => {

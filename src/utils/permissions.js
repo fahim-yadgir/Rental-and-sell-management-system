@@ -1,4 +1,3 @@
-
 export const PLAN_STAFF_LIMITS = {
   Basic: 2,
   Plus: 5,
@@ -132,5 +131,21 @@ export function getFirstAllowedPath(user) {
   return (
     paths.find(([path, module]) => hasPermission(user, module, "view"))?.[0] ||
     null
+  );
+}
+
+// The actions the staff screens really have. The owner ticks these on the Staff page.
+export const STAFF_SCREENS = [
+  { key: "dashboard", label: "Dashboard", actions: ["view"] },
+  { key: "products", label: "Products", actions: ["view"] },
+  { key: "sales", label: "Sales", actions: ["view", "create", "collectPayment"] },
+  { key: "rentals", label: "Rentals", actions: ["view", "create", "collectPayment", "returnRental"] },
+  { key: "notifications", label: "Alerts", actions: ["view"] },
+];
+
+// Used until the owner changes them: everything is allowed
+export function standardStaffPermissions() {
+  return Object.fromEntries(
+    STAFF_SCREENS.map(({ key, actions }) => [key, Object.fromEntries(actions.map((a) => [a, true]))])
   );
 }

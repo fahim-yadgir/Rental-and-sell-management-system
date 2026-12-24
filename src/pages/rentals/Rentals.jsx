@@ -4,6 +4,7 @@ import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Plus,
@@ -191,12 +192,13 @@ export default function Rentals() {
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
   const [editingId, setEditingId] = useState(null);
-  const [, setPayments] = useStored("payments", initialPayments);
+  const [payments, setPayments] = useStored("payments", initialPayments);
   const editing = rentals.find((r) => r.id === editingId) || null;
   const rentable = products.filter((p) => p.type !== "Sell");
   const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
   const [filter, setFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   // Narrows the Active list to rentals due within a number of days
@@ -300,7 +302,10 @@ export default function Rentals() {
   const activeCount = countOf("active");
   const overdueCount = countOf("overdue");
   const rentalRevenue = round2(
-    datedList.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
+    methodFilter === "all"
+      ? datedList.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
+      : payments.filter((payment) => datedList.some((rental) => rental.id === payment.reference) && payment.type === "Customer Payment" && payment.status === "Completed" && payment.method === methodFilter)
+          .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
   );
   const outstanding = round2(
     datedList.reduce((sum, rental) => sum + rental.balance, 0)
@@ -881,7 +886,10 @@ export default function Rentals() {
         </button>
       </PageHeader>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* SUMMARY */}
 
@@ -1344,7 +1352,7 @@ export default function Rentals() {
                     onChange={(event) => setNewMethod(event.target.value)}
                     className={formInput}
                   >
-                    {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                    {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                       <option key={name}>{name}</option>
                     ))}
                   </select>
@@ -1524,6 +1532,7 @@ export default function Rentals() {
                 ["Discount", `- ${currency(selected.discount)}`],
                 ["Tax", currency(selected.tax)],
                 ["Security Deposit", currency(selected.deposit)],
+                ...(selected.lateFee > 0 ? [["Late Fee", currency(selected.lateFee)]] : []),
                 ["Total", currency(selected.total), { strong: true }],
                 ["Paid", currency(selected.paid)],
                 ["Balance Due", currency(selected.balance), { tone: "red" }],
@@ -1558,7 +1567,7 @@ export default function Rentals() {
                   onChange={(event) => setPayMethod(event.target.value)}
                   className={formInput}
                 >
-                  {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                  {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                     <option key={name}>{name}</option>
                   ))}
                 </select>

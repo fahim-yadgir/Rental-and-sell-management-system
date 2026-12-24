@@ -1,6 +1,7 @@
 import { askConfirm } from "../../components/ui/Confirm";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import {
   Plus,
   Search,
@@ -37,15 +38,7 @@ const categories = [
   "Other",
 ];
 
-const paymentMethods = [
-  "Cash",
-  "UPI",
-  "Bank Transfer",
-  "Credit Card",
-  "Debit Card",
-  "Cheque",
-  "Other",
-];
+const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"];
 
 const emptyForm = () => ({
   title: "",
@@ -137,7 +130,8 @@ export default function Expenses() {
   };
 
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
-  const datedExpenses = expenses.filter((expense) => inDateRange(expense.date, dateFilter));
+  const [methodFilter, setMethodFilter] = useState("all");
+  const datedExpenses = expenses.filter((expense) => inDateRange(expense.date, dateFilter) && (methodFilter === "all" || expense.method === methodFilter));
 
   const filteredExpenses = useMemo(() => {
     return datedExpenses.filter((expense) => {
@@ -339,7 +333,10 @@ export default function Expenses() {
         </div>
       </div>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* SUMMARY CARDS */}
 

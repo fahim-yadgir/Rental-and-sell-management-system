@@ -59,7 +59,7 @@ const monthlyRevenue = [
 ];
 
 const yAxisLabels = ["₹30k", "₹22.5k", "₹15k", "₹7.5k", "₹0"];
-const paymentMethods = ["UPI", "Card", "Net Banking", "Bank Transfer"];
+const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Other"];
 const statuses = ["Successful", "Pending", "Failed"];
 
 const tableHeadings = [
@@ -108,20 +108,24 @@ export default function Revenue() {
   const [selectedTransaction, setSelectedTransaction] = useState(null);
 
   const stats = useMemo(() => {
-    const successful = transactions.filter((item) => item.status === "Successful");
-    const pending = transactions.filter((item) => item.status === "Pending");
-    const failed = transactions.filter((item) => item.status === "Failed");
-
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const scoped = transactions.filter((item) => {
+      const matchesMethod = methodFilter === "All" || item.method === methodFilter;
+      let matchesDate = true;
+      if (dateFilter !== "All") {
+        const transactionDate = new Date(`${item.date}T00:00:00`);
+        if (dateFilter === "This Month") matchesDate = transactionDate.getMonth() === today.getMonth() && transactionDate.getFullYear() === today.getFullYear();
+        if (dateFilter === "This Year") matchesDate = transactionDate.getFullYear() === today.getFullYear();
+      }
+      return matchesMethod && matchesDate;
+    });
+    const successful = scoped.filter((item) => item.status === "Successful");
+    const pending = scoped.filter((item) => item.status === "Pending");
+    const failed = scoped.filter((item) => item.status === "Failed");
     const sum = (list) => list.reduce((total, item) => total + Number(item.amount), 0);
-
-    return {
-      totalRevenue: sum(successful),
-      successfulCount: successful.length,
-      pendingAmount: sum(pending),
-      pendingCount: pending.length,
-      failedCount: failed.length,
-    };
-  }, [transactions]);
+    return { totalRevenue: sum(successful), successfulCount: successful.length, pendingAmount: sum(pending), pendingCount: pending.length, failedCount: failed.length };
+  }, [transactions, methodFilter, dateFilter]);
 
   const filteredTransactions = useMemo(() => {
     const term = search.toLowerCase();

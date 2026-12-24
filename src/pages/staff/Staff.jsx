@@ -45,6 +45,7 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import { STAFF_SCREENS, ACTION_LABELS, standardStaffPermissions, getCurrentPlan, getStaffLimit } from "../../utils/permissions";
 import { initialStaff } from "../../data/sampleData";
 
 const emptyForm = {
@@ -52,6 +53,7 @@ const emptyForm = {
   email: "",
   phone: "",
   password: "",
+  permissions: standardStaffPermissions(),
 };
 
 export default function Staff() {
@@ -92,7 +94,17 @@ export default function Staff() {
     (member) => member.status === "Inactive"
   ).length;
 
+  // Only active accounts use a place in the plan
+  const plan = getCurrentPlan();
+  const staffLimit = getStaffLimit(plan);
+  const limitReached = () => {
+    if (activeCount < staffLimit) return false;
+    showToast(`${plan} plan allows ${staffLimit} active staff. Deactivate one or upgrade.`);
+    return true;
+  };
+
   const openAddModal = () => {
+    if (limitReached()) return;
     setEditingStaff(null);
     setForm(emptyForm);
     setShowModal(true);
@@ -105,6 +117,7 @@ export default function Staff() {
       email: member.email,
       phone: member.phone,
       password: "",
+      permissions: member.permissions ?? standardStaffPermissions(),
     });
     setShowModal(true);
   };
@@ -161,6 +174,7 @@ export default function Staff() {
                 name: form.name.trim(),
                 email: form.email.trim(),
                 phone: form.phone.trim(),
+                permissions: form.permissions,
                 ...(newHash ? { passwordHash: newHash } : {}),
               }
             : member
@@ -170,6 +184,8 @@ export default function Staff() {
       setShare(contactMessage(form, "staff"));
       showToast("Staff details updated successfully.");
     } else {
+      if (limitReached()) return;
+
       if (!form.password.trim() || form.password.length < 6) {
         showToast("Password must contain at least 6 characters.");
         return;
@@ -184,6 +200,7 @@ export default function Staff() {
         email: form.email.trim(),
         phone: form.phone.trim(),
         passwordHash,
+        permissions: form.permissions,
         role: "Staff",
         status: "Active",
         joined: new Date().toISOString().slice(0, 10),
@@ -201,6 +218,8 @@ export default function Staff() {
   const toggleStatus = async (member) => {
     const newStatus =
       member.status === "Active" ? "Inactive" : "Active";
+
+    if (newStatus === "Active" && limitReached()) return;
 
     if (!(await askConfirm(`Change ${member.name} to ${newStatus}?`))) return;
 
@@ -289,7 +308,7 @@ export default function Staff() {
 
       <PageHeader
         title="Staff Management"
-        subtitle="Manage your shop employees and their accounts."
+        subtitle={`Manage your shop employees and their accounts. ${plan} plan: ${activeCount} of ${staffLimit} active staff.`}
       >
         <button className={btnSecondary} onClick={exportCSV}>
           <Download size={16} />
@@ -532,10 +551,37 @@ export default function Staff() {
             <div className="flex items-start gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-slate-600">
               <ShieldCheck size={17} className="mt-0.5 shrink-0 text-blue-600" />
               <span>
-                Staff members receive the standard operational permissions.
-                Owner-only settings and staff management remain restricted.
+                Choose what this staff member can do below. Owner-only pages always stay restricted.
               </span>
             </div>
+
+            <fieldset className="flex flex-col gap-2 text-xs text-slate-700">
+              <legend className="mb-2 font-semibold">Permissions</legend>
+              {STAFF_SCREENS.map(({ key, label, actions }) => (
+                <div key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <strong className="w-20">{label}</strong>
+                  {actions.map((action) => (
+                    <label key={action} className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={!!form.permissions[key]?.[action]}
+                        disabled={action !== "view" && !form.permissions[key]?.view}
+                        onChange={(e) =>
+                          setForm((current) => ({
+                            ...current,
+                            permissions: {
+                              ...current.permissions,
+                              [key]: { ...current.permissions[key], [action]: e.target.checked },
+                            },
+                          }))
+                        }
+                      />
+                      {ACTION_LABELS[action]}
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </fieldset>
 
             <div className="flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-3 min-[481px]:flex-row min-[481px]:justify-end">
               <button

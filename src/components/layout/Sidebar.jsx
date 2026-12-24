@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
+import { useCan } from "../../data/useCan";
+import { moduleForPath } from "../../utils/permissions";
 import { getNavigationByRole } from "../../data/navigation";
 
 const iconMap = {
@@ -69,7 +71,13 @@ const Sidebar = ({ user, isOpen, onClose }) => {
     navigate(role === "staff" ? "/staff-login" : "/login", { replace: true });
   };
 
-  const navigation = getNavigationByRole(role);
+  const can = useCan();
+  const navigation =
+    role === "staff"
+      ? getNavigationByRole(role)
+          .map((group) => ({ ...group, items: group.items.filter((item) => can(moduleForPath(item.path))) }))
+          .filter((group) => group.items.length)
+      : getNavigationByRole(role);
 
   return (
     <>

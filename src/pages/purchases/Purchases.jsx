@@ -4,6 +4,7 @@ import { purchaseMessage } from "../../data/messages";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import {
   Plus,
   Search,
@@ -40,6 +41,7 @@ const emptyPurchase = () => ({
   tax: "0",
   discount: "0",
   paid: "0",
+  method: "Cash",
 });
 
 /* ---------- Tailwind class constants ---------- */
@@ -101,6 +103,8 @@ function SummaryCard({ icon: Icon, tone, label, value, hint }) {
   );
 }
 
+const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"];
+
 export default function Purchases() {
   const addSupplier = useAddContact("suppliers");
   const addPayment = useAddPayment();
@@ -139,6 +143,7 @@ export default function Purchases() {
   );
 
   const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("Cash");
   const [showNewProduct, setShowNewProduct] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -156,6 +161,7 @@ export default function Purchases() {
   const closeDetails = () => {
     setSelectedPurchase(null);
     setPayAmount("");
+    setPayMethod("Cash");
   };
 
   const recordPayment = async (event) => {
@@ -180,13 +186,14 @@ export default function Purchases() {
       transactionType: "Purchase",
       type: "Supplier Payment",
       amount,
+      method: payMethod,
     });
     setShare(purchaseMessage(updated, "Payment made for purchase"));
     setSelectedPurchase(updated);
     setPayAmount("");
   };
 
-  const [, setPayments] = useStored("payments", initialPayments);
+  const [payments, setPayments] = useStored("payments", initialPayments);
   const [rentals] = useStored("rentals", initialRentals);
 
   // For a purchase entered by mistake: takes the stock and payments back out
@@ -226,6 +233,7 @@ export default function Purchases() {
   };
 
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
   const datedPurchases = purchases.filter((purchase) => inDateRange(purchase.date, dateFilter));
 
   const filteredPurchases = useMemo(() => {
@@ -249,12 +257,12 @@ export default function Purchases() {
     0
   );
 
-  const totalPaid = datedPurchases.reduce(
-    (sum, purchase) => sum + purchase.paid,
-    0
-  );
+  const totalPaid = methodFilter === "all"
+    ? datedPurchases.reduce((sum, purchase) => sum + purchase.paid, 0)
+    : payments.filter((payment) => datedPurchases.some((purchase) => purchase.id === payment.reference) && payment.type === "Supplier Payment" && payment.status === "Completed" && payment.method === methodFilter)
+        .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
 
-  const totalPending = totalPurchase - totalPaid;
+  const totalPending = round2(totalPurchase - datedPurchases.reduce((sum, purchase) => sum + purchase.paid, 0));
 
   const paidCount = datedPurchases.filter(
     (purchase) => purchase.status === "Paid"
@@ -333,7 +341,7 @@ export default function Purchases() {
     setPurchases((previous) => [purchase, ...previous]);
     setShare(purchaseMessage(purchase));
     addSupplier(purchase.supplier, purchase.phone);
-    addPayment({ party: purchase.supplier, reference: purchase.id, transactionType: "Purchase", type: "Supplier Payment", amount: paid, date: purchase.date });
+    addPayment({ party: purchase.supplier, reference: purchase.id, transactionType: "Purchase", type: "Supplier Payment", amount: paid, date: purchase.date, method: newPurchase.method });
     // Add the stock and remember the latest purchase price
     setProducts((previous) =>
       previous.map((product) => {
@@ -429,7 +437,10 @@ export default function Purchases() {
         </button>
       </div>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* SUMMARY CARDS */}
 
@@ -662,6 +673,11 @@ export default function Purchases() {
                   />
                 </FormGroup>
               </div>
+              <FormGroup label="Method">
+                <select value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={formInput}>
+                  {paymentMethods.map((m) => <option key={m}>{m}</option>)}
+                </select>
+              </FormGroup>
               <button type="submit" className={btnPrimary}>
                 Record Payment
               </button>
@@ -849,6 +865,12 @@ export default function Purchases() {
                 onChange={setField("paid")}
                 className={formInput}
               />
+            </FormGroup>
+
+            <FormGroup label="Payment Method">
+              <select value={newPurchase.method} onChange={setField("method")} className={formInput}>
+                {paymentMethods.map((m) => <option key={m}>{m}</option>)}
+              </select>
             </FormGroup>
 
             <div className="col-span-full flex items-center justify-between gap-[15px] rounded-lg border border-blue-100 bg-blue-50 p-[15px]">

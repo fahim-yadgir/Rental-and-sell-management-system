@@ -16,6 +16,7 @@ import { useNavigate } from "react-router-dom";
 import { useStored } from "../../data/store";
 import { initialProducts, initialCustomers, initialSales, initialRentals, initialPayments } from "../../data/sampleData";
 import { rentedUnits } from "../../data/shop";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const sum = (list, value) => list.reduce((total, item) => total + Number(value(item) || 0), 0);
@@ -49,7 +50,7 @@ function periodRange(period, custom) {
   return { from: iso(from), to: iso(now) };
 }
 
-function useDashboardData({ from, to }) {
+function useDashboardData({ from, to }, methodFilter) {
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
   const [allSales] = useStored("sales", initialSales);
@@ -112,17 +113,18 @@ function useDashboardData({ from, to }) {
 
   // Money moved in the selected period. Cheques and "Other" are kept apart.
   const completed = payments.filter((p) => p.status === "Completed" && inRange(p));
-  const received = completed.filter((p) => p.type === "Customer Payment");
+  const byMethod = (p) => methodFilter === "all" || p.method === methodFilter;
+  const received = completed.filter((p) => p.type === "Customer Payment" && byMethod(p));
   const isCash = (p) => p.method === "Cash";
   const isOther = (p) => p.method === "Cheque" || p.method === "Other";
   const amountOf = (list) => sum(list, (p) => p.amount);
-  const refunds = completed.filter((p) => p.type === "Refund");
+  const refunds = completed.filter((p) => p.type === "Refund" && byMethod(p));
 
   return {
-    cashReceived: rupees(amountOf(received.filter(isCash))),
+    cashReceived: rupees(amountOf(received.filter((p) => isCash(p) && (methodFilter === "all" || methodFilter === "Cash")))),
     onlineReceived: rupees(amountOf(received.filter((p) => !isCash(p) && !isOther(p)))),
     otherReceived: amountOf(received.filter(isOther)),
-    cashRefunded: amountOf(refunds.filter(isCash)),
+    cashRefunded: amountOf(refunds.filter((p) => isCash(p) && (methodFilter === "all" || methodFilter === "Cash"))),
     onlineRefunded: amountOf(refunds.filter((p) => !isCash(p) && !isOther(p))),
     todayLabel: new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }),
     year,
@@ -255,7 +257,8 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const [period, setPeriod] = useState("today");
   const [custom, setCustom] = useState(() => periodRange("month"));
-  const data = useDashboardData(periodRange(period, custom));
+  const [paymentMethod, setPaymentMethod] = useState("all");
+  const data = useDashboardData(periodRange(period, custom), paymentMethod);
   const periodLabel = PERIODS.find((p) => p.value === period).label;
   const { lowStockProducts, transactions, upcomingReturns } = data;
 
@@ -282,6 +285,7 @@ export default function Dashboard() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-600">
+          <PaymentMethodFilter value={paymentMethod} onChange={setPaymentMethod} />
           <CalendarDays size={16} />
           <select
             aria-label="Period"
@@ -402,7 +406,7 @@ export default function Dashboard() {
             <span className="block text-[11px] text-slate-500">{item.label}</span>
             <h3 className="my-[5px] text-xl font-[750] text-slate-900">{item.value}</h3>
             <small className="text-[10px] text-slate-400">
-              {item.note}: {periodLabel}
+              {item.note}: {periodLabel} · {paymentMethod === "all" ? "All methods" : paymentMethod}
               {item.refunded > 0 && `. Refunded: ₹${item.refunded.toLocaleString("en-IN")}`}
             </small>
           </div>

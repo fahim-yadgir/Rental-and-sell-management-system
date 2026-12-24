@@ -29,6 +29,7 @@ import {
   textareaClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import { getCurrentPlan, getStaffLimit } from "../../utils/permissions";
 import { useClearSampleData } from "../../data/shop";
 import { defaultSettings } from "../../data/sampleData";
 
@@ -415,7 +416,7 @@ export default function Settings() {
               CURRENT PLAN
             </span>
             <h2 className="mt-1 text-xl font-bold text-slate-800">
-              Basic Plan
+              {getCurrentPlan()} Plan
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               For small businesses getting started.
@@ -432,7 +433,7 @@ export default function Settings() {
           {[
             ["Businesses", "1"],
             ["Branches", "1"],
-            ["Staff", "Multiple"],
+            ["Staff", getStaffLimit()],
           ].map(([label, value]) => (
             <div
               key={label}

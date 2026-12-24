@@ -4,6 +4,7 @@ import SharePrompt from "../../components/ui/SharePrompt";
 import { saleMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Receipt,
@@ -111,7 +112,7 @@ export default function Sales() {
   const today = new Date().toLocaleDateString("en-CA");
   // Stock minus units that are out, or booked, for rent
   const [editingId, setEditingId] = useState(null);
-  const [, setPayments] = useStored("payments", initialPayments);
+  const [payments, setPayments] = useStored("payments", initialPayments);
   const editing = sales.find((s) => s.id === editingId) || null;
   // Units of a product on a sale, which go back to stock if it is changed
   const unitsOn = (sale, id) =>
@@ -124,6 +125,7 @@ export default function Sales() {
   const [settings, setSettings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
   const [filter, setFilter] = useState("all");
 
   const [showCreate, setShowCreate] = useState(false);
@@ -236,8 +238,11 @@ export default function Sales() {
   const liveSales = datedSales.filter((sale) => sale.status !== "cancelled");
 
   const totalBilled = liveSales.reduce((sum, sale) => sum + sale.total, 0);
-  const totalCollected = liveSales.reduce((sum, sale) => sum + sale.paid, 0);
-  const totalDue = round2(totalBilled - totalCollected);
+  const totalCollected = methodFilter === "all"
+    ? liveSales.reduce((sum, sale) => sum + sale.paid, 0)
+    : payments.filter((payment) => liveSales.some((sale) => sale.id === payment.reference) && payment.type === "Customer Payment" && payment.status === "Completed" && payment.method === methodFilter)
+        .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const totalDue = round2(totalBilled - liveSales.reduce((sum, sale) => sum + sale.paid, 0));
   const paidCount = datedSales.filter((sale) => sale.status === "paid").length;
 
   /* ---------- form items ---------- */
@@ -709,7 +714,10 @@ export default function Sales() {
         </button>
       </PageHeader>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* SUMMARY CARDS */}
 
@@ -1054,7 +1062,7 @@ export default function Sales() {
                     onChange={(event) => setNewMethod(event.target.value)}
                     className={formInput}
                   >
-                    {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                    {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                       <option key={name}>{name}</option>
                     ))}
                   </select>
@@ -1232,7 +1240,7 @@ export default function Sales() {
                   onChange={(event) => setPayMethod(event.target.value)}
                   className={formInput}
                 >
-                  {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                  {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                     <option key={name}>{name}</option>
                   ))}
                 </select>

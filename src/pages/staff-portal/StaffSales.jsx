@@ -44,6 +44,7 @@ import {
 } from "../../components/ui/common";
 import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
+import { useCan } from "../../data/useCan";
 import { defaultSettings, initialSales, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
 import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
 
@@ -97,6 +98,9 @@ const statusTone = {
 };
 
 export default function StaffSales() {
+  const can = useCan();
+  const mayCreate = can("sales", "create");
+  const mayCollect = can("sales", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [sales, setSales] = useStored("sales", initialSales);
@@ -316,6 +320,10 @@ export default function StaffSales() {
 
   const createSale = async (event) => {
     event.preventDefault();
+    if (!mayCreate || (!mayCollect && Number(form.paid) > 0)) {
+      notify("You do not have permission for this.");
+      return;
+    }
 
     if (!form.customer.trim() || !form.phone.trim()) {
       notify("Customer name and phone are required.");
@@ -394,7 +402,7 @@ export default function StaffSales() {
       return;
     }
 
-    const split = newMethod === "Cash + UPI" && paid > 0;
+    const split = newMethod === "Cash + Online" && paid > 0;
     const cashNow = round2(newCash);
     if (split && !(cashNow > 0 && cashNow < paid)) {
       notify("Cash amount must be more than 0 and less than the amount paid.");
@@ -436,7 +444,7 @@ export default function StaffSales() {
     const firstPayment = { party: newSale.customer, phone: newSale.phone, reference: newSale.id, transactionType: "Sales", date: newSale.date };
     if (split) {
       addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
-      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "UPI" });
+      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
     } else {
       addPayment({ ...firstPayment, amount: paid, method: newMethod });
     }
@@ -468,7 +476,7 @@ export default function StaffSales() {
     }
 
     const cash = round2(cashPart);
-    if (payMethod === "Cash + UPI" && !(cash > 0 && cash < amount)) {
+    if (payMethod === "Cash + Online" && !(cash > 0 && cash < amount)) {
       notify("Cash amount must be more than 0 and less than the amount being paid.");
       return;
     }
@@ -485,9 +493,9 @@ export default function StaffSales() {
     );
 
     const entry = { party: selectedSale.customer, phone: selectedSale.phone, reference: selectedSale.id, transactionType: "Sales" };
-    if (payMethod === "Cash + UPI") {
+    if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
-      addPayment({ ...entry, amount: round2(amount - cash), method: "UPI" });
+      addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
     } else {
       addPayment({ ...entry, amount, method: payMethod });
     }
@@ -683,7 +691,7 @@ export default function StaffSales() {
     : 0;
 
   const canCollect =
-    selectedSale && selectedSale.status !== "cancelled" && selectedBalance > 0;
+    mayCollect && selectedSale && selectedSale.status !== "cancelled" && selectedBalance > 0;
 
   return (
     <div className={pageStack}>
@@ -700,10 +708,12 @@ export default function StaffSales() {
           Export CSV
         </button>
 
-        <button className={btnPrimary} onClick={openCreate}>
-          <Plus size={16} />
-          Create Sale
-        </button>
+        {mayCreate && (
+          <button className={btnPrimary} onClick={openCreate}>
+            <Plus size={16} />
+            Create Sale
+          </button>
+        )}
       </PageHeader>
 
       <DateFilter value={dateFilter} onChange={setDateFilter} />
@@ -773,7 +783,7 @@ export default function StaffSales() {
                 {sale.status === "cancelled"
                   ? "—"
                   : currency(round2(sale.total - sale.paid))}
-                {sale.status !== "cancelled" && sale.total - sale.paid > 0.005 && (
+                {mayCollect && sale.status !== "cancelled" && sale.total - sale.paid > 0.005 && (
                     <button
                       type="button"
                       className="ml-2 cursor-pointer rounded-md border-0 bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
@@ -995,7 +1005,7 @@ export default function StaffSales() {
                   min="0"
                   value={form.paid}
                   onChange={setField("paid")}
-                  disabled={!!editingId}
+                  disabled={!!editingId || !mayCollect}
                   className={formInput}
                 />
               </FormGroup>
@@ -1007,18 +1017,18 @@ export default function StaffSales() {
                     onChange={(event) => setNewMethod(event.target.value)}
                     className={formInput}
                   >
-                    {["Cash", "UPI", "Card", "Bank Transfer", "Cash + UPI"].map((name) => (
+                    {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                       <option key={name}>{name}</option>
                     ))}
                   </select>
                 </FormGroup>
               )}
 
-              {!editingId && newMethod === "Cash + UPI" && !(paid > 0) && (
-                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and UPI.</p>
+              {!editingId && newMethod === "Cash + Online" && !(paid > 0) && (
+                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and online.</p>
               )}
 
-              {!editingId && paid > 0 && newMethod === "Cash + UPI" && (
+              {!editingId && paid > 0 && newMethod === "Cash + Online" && (
                 <FormGroup label="Cash part (₹)">
                   <input
                     required
@@ -1174,13 +1184,13 @@ export default function StaffSales() {
                   onChange={(event) => setPayMethod(event.target.value)}
                   className={formInput}
                 >
-                  {["Cash", "UPI", "Card", "Bank Transfer", "Cash + UPI"].map((name) => (
+                  {["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"].map((name) => (
                     <option key={name}>{name}</option>
                   ))}
                 </select>
               </label>
 
-              {payMethod === "Cash + UPI" && (
+              {payMethod === "Cash + Online" && (
                 <label className="flex flex-col gap-[7px] text-[11px] font-semibold text-slate-700">
                   Cash part (₹)
                   <input

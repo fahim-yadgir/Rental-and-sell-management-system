@@ -6,6 +6,7 @@ import StaffAlerts from "./pages/staff-portal/StaffAlerts";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
+import { useCan } from "./data/useCan";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import AdminLayout from "./layouts/AdminLayout";
 
@@ -41,9 +42,9 @@ const SUPER_ADMIN = ["super-admin"];
 const routes = [
   // Owner / Staff
   { path: "dashboard", element: <RoleDashboard />, roles: OWNER_STAFF },
-  { path: "products", element: <ByRole owner={<Products />} staff={<StaffProducts />} />, roles: OWNER_STAFF },
-  { path: "sales", element: <ByRole owner={<Sales />} staff={<StaffSales />} />, roles: OWNER_STAFF },
-  { path: "rentals", element: <ByRole owner={<Rentals />} staff={<StaffRentals />} />, roles: OWNER_STAFF },
+  { path: "products", element: <ByRole module="products" owner={<Products />} staff={<StaffProducts />} />, roles: OWNER_STAFF },
+  { path: "sales", element: <ByRole module="sales" owner={<Sales />} staff={<StaffSales />} />, roles: OWNER_STAFF },
+  { path: "rentals", element: <ByRole module="rentals" owner={<Rentals />} staff={<StaffRentals />} />, roles: OWNER_STAFF },
   { path: "spending", element: <Spending />, roles: OWNER },
   { path: "purchases", element: <Navigate to="/spending?tab=purchases" replace />, roles: OWNER },
   { path: "contacts", element: <Contacts />, roles: OWNER },
@@ -53,7 +54,7 @@ const routes = [
   { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
   { path: "expenses", element: <Navigate to="/spending?tab=expenses" replace />, roles: OWNER },
   { path: "payments", element: <Payments />, roles: OWNER },
-  { path: "alerts", element: <ByRole owner={<Alerts />} staff={<StaffAlerts />} />, roles: OWNER_STAFF },
+  { path: "alerts", element: <ByRole module="notifications" owner={<Alerts />} staff={<StaffAlerts />} />, roles: OWNER_STAFF },
   { path: "reports", element: <Reports />, roles: OWNER },
 
   // Owner only
@@ -73,15 +74,17 @@ const routes = [
 ];
 
 // Staff use their own copies of these pages (src/pages/staff-portal)
-function ByRole({ owner, staff }) {
+function ByRole({ owner, staff, module }) {
   const { user } = useAuth();
-  return user?.role === "staff" ? staff : owner;
+  const can = useCan();
+  if (user?.role !== "staff") return owner;
+  if (!can(module)) return <p className="text-sm text-slate-600">You do not have access to this page. Ask your shop owner.</p>;
+  return staff;
 }
 
 // Staff get their own dashboard
 function RoleDashboard() {
-  const { user } = useAuth();
-  return user?.role === "staff" ? <StaffDashboard /> : <Dashboard />;
+  return <ByRole module="dashboard" owner={<Dashboard />} staff={<StaffDashboard />} />;
 }
 
 // Sends each role to its own home page

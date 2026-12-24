@@ -52,6 +52,7 @@ import {
 import { useStored } from "../../data/store";
 import { initialPayments, initialExpenses, initialCustomers, initialSuppliers } from "../../data/sampleData";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 
 const emptyForm = {
   party: "",
@@ -81,6 +82,7 @@ export default function Payments() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
   // Expenses are read from the Expenses page, so edits and deletes there show here too
   const allPayments = [
     ...payments,
@@ -98,7 +100,7 @@ export default function Payments() {
       fromExpense: true,
     })),
   ].sort((a, b) => b.date.localeCompare(a.date));
-  const dated = allPayments.filter((payment) => inDateRange(payment.date, dateFilter));
+  const dated = allPayments.filter((payment) => inDateRange(payment.date, dateFilter) && (methodFilter === "all" || payment.method === methodFilter));
 
   const [showForm, setShowForm] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
@@ -357,7 +359,10 @@ export default function Payments() {
         </button>
       </PageHeader>
 
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
+      <div className="flex flex-wrap items-center gap-3">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* SUMMARY CARDS */}
 
@@ -664,6 +669,7 @@ export default function Payments() {
                 <option>Credit Card</option>
                 <option>Debit Card</option>
                 <option>Cheque</option>
+                <option>Cash + Online</option>
                 <option>Other</option>
               </select>
             </FormGroup>

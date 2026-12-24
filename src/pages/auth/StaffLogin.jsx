@@ -267,17 +267,22 @@ export default function StaffLogin() {
               </div>
             </div>
 
-            {otherSession && (
-              <div className="mb-[15px] rounded-[5px] border border-amber-200 bg-amber-50 px-[13px] py-[11px] text-[11px] text-amber-800">
-                You are signed in as {otherSession}. Signing in here switches to your staff account.
-              </div>
-            )}
+            {/* Reserve space for messages so the login form does not jump vertically. */}
+            <div className="mb-[15px] min-h-[42px]">
+              {otherSession && (
+                <div className="rounded-[5px] border border-amber-200 bg-amber-50 px-[13px] py-[11px] text-[11px] text-amber-800">
+                  You are signed in as {otherSession}. Signing in here switches to your staff account.
+                </div>
+              )}
+            </div>
 
-            {error && (
-              <div className="mb-[15px] rounded-[5px] border border-[#efcaca] bg-[#fff1f1] px-[13px] py-[11px] text-[11px] text-[#b83c3c]">
-                {error}
-              </div>
-            )}
+            <div className="mb-[15px] min-h-[42px]">
+              {error && (
+                <div className="rounded-[5px] border border-[#efcaca] bg-[#fff1f1] px-[13px] py-[11px] text-[11px] text-[#b83c3c]">
+                  {error}
+                </div>
+              )}
+            </div>
 
             <button
               type="submit"
