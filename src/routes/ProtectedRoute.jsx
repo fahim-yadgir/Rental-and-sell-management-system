@@ -1,12 +1,6 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-import {
-  hasPermission,
-  moduleForPath,
-  getFirstAllowedPath,
-} from "../utils/permissions";
-
 export default function ProtectedRoute({
   children,
   allowedRoles,
@@ -14,8 +8,8 @@ export default function ProtectedRoute({
   const { user, loading, isAuthenticated } = useAuth();
   const location = useLocation();
 
-  // Wait for authentication.
-  if (loading) {
+  // Wait until authentication state is loaded
+    if (loading) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3.5 bg-slate-50 text-[13px] text-slate-500">
         <div className="size-9 animate-spin rounded-full border-4 border-slate-200 border-t-blue-600" />
@@ -24,60 +18,21 @@ export default function ProtectedRoute({
     );
   }
 
-  // User must be logged in.
+  // Redirect users who are not logged in
   if (!isAuthenticated) {
     return (
       <Navigate
-        to="/login"
+        to={localStorage.getItem("rent_sell_last_role") === "staff" ? "/staff-login" : "/login"}
         replace
         state={{ from: location }}
       />
     );
   }
 
-  // Check user role.
+    // Check role permissions
   if (allowedRoles && !allowedRoles.includes(user.role)) {
-    const home =
-      user.role === "super-admin"
-        ? "/super-admin"
-        : "/dashboard";
-
+    const home = user.role === "super-admin" ? "/super-admin" : "/dashboard";
     return <Navigate to={home} replace />;
-  }
-
-  // Check staff module permissions.
-  if (user.role === "staff") {
-    const module = moduleForPath(location.pathname);
-
-    if (module && !hasPermission(user, module, "view")) {
-      const allowedPath = getFirstAllowedPath(user);
-
-      if (allowedPath) {
-        return (
-          <Navigate
-            to={allowedPath}
-            replace
-            state={{ permissionDenied: true }}
-          />
-        );
-      }
-
-      // Staff has no page permissions.
-      return (
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-          <div className="max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <h2 className="text-lg font-semibold text-slate-800">
-              Access Restricted
-            </h2>
-
-            <p className="mt-2 text-sm text-slate-500">
-              You have not been assigned access to any modules.
-              Please contact your Owner.
-            </p>
-          </div>
-        </div>
-      );
-    }
   }
 
   return children;

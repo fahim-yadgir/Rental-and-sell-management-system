@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LockKeyhole,
   Mail,
@@ -23,7 +23,7 @@ const roles = [
   {
     value: "staff",
     label: "Staff",
-    description: "Access shop operations",
+    description: "Staff login",
     icon: Users,
   },
   {
@@ -47,6 +47,7 @@ export default function Login() {
 
   const [role, setRole] = useState("owner");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -69,6 +70,7 @@ export default function Login() {
         email: email.trim(),
         password,
         role,
+        phone,
       });
 
       if (!result.success) {
@@ -182,6 +184,11 @@ export default function Login() {
                         : "border border-sand-border bg-white text-[#555] hover:border-brass"
                     }`}
                     onClick={() => {
+                      // Staff have their own login page
+                      if (item.value === "staff") {
+                        navigate("/staff-login");
+                        return;
+                      }
                       setRole(item.value);
                       setError("");
                     }}
@@ -226,6 +233,30 @@ export default function Login() {
                 />
               </div>
             </div>
+
+            {role !== "super-admin" && (
+              <div className="mb-[19px] flex flex-col gap-2">
+                <label htmlFor="login-phone" className="text-[11px] font-bold text-[#454545]">
+                  Mobile number (used in WhatsApp messages)
+                </label>
+
+                <div className={inputWrapper}>
+                  <input
+                    id="login-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    placeholder="10-digit mobile number"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value.replace(/\D/g, ""))}
+                    autoComplete="tel"
+                    required
+                    className={inputField}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="mb-[19px] flex flex-col gap-2">
               <label
@@ -281,6 +312,11 @@ export default function Login() {
               {!loading && <ArrowRight size={18} />}
             </button>
           </form>
+
+          <div className="mt-6 rounded-md border border-sand-border bg-white px-4 py-3 text-center text-[11px] text-[#777]">
+            Are you a staff member?{" "}
+            <Link to="/staff-login" className="font-bold text-brass">Staff login</Link>
+          </div>
 
           <div className="mt-[35px] flex justify-between gap-2.5 border-t border-sand-border pt-[17px] text-[8px] text-[#999] min-[381px]:text-[9px]">
             <span>Secure business workspace</span>

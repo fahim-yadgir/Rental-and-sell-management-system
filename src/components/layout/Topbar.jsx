@@ -84,7 +84,7 @@ function ShopTools() {
 
 export default function Topbar({ user, onMenuClick }) {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, user: sessionUser } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const roleName = user?.role === "super-admin" ? "Super Admin" : user?.role === "staff" ? "Staff" : "Owner";
 
@@ -138,7 +138,7 @@ export default function Topbar({ user, onMenuClick }) {
               className={`${rowClass} text-red-600`}
               onClick={() => {
                 logout();
-                go("/login");
+                go(sessionUser?.role === "staff" ? "/staff-login" : "/login");
               }}
             >
               Log out

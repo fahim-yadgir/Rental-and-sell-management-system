@@ -25,7 +25,6 @@ import {
   eyebrow,
 } from "../../components/ui/classes";
 import { useStored } from "../../data/store";
-import { useAuth } from "../../context/AuthContext";
 import { initialProducts, initialRentals } from "../../data/sampleData";
 import { rentedUnits } from "../../data/shop";
 
@@ -197,7 +196,6 @@ function Field({ label, required = false, full = false, children }) {
 }
 
 export default function Products() {
-  const { isStaff } = useAuth();
   const [products, setProducts] = useStored("products", initialProducts, STORAGE_KEY);
   const [rentals] = useStored("rentals", initialRentals);
   const [search, setSearch] = useState("");
@@ -279,14 +277,12 @@ export default function Products() {
   }, [products, search, filter, categoryFilter, sortBy]);
 
   const openAddForm = () => {
-    if (isStaff) return;
     setEditingProduct(null);
     setForm(emptyForm);
     setShowForm(true);
   };
 
   const openEditForm = (product) => {
-    if (isStaff) return;
     setEditingProduct(product);
     setForm({
       ...product,
@@ -328,7 +324,6 @@ export default function Products() {
 
   const saveProduct = async (event) => {
     event.preventDefault();
-    if (isStaff) return;
 
     if (!form.name.trim() || !form.category.trim()) {
       setToast("Product name and category are required.");
@@ -391,7 +386,6 @@ export default function Products() {
   };
 
   const deleteProduct = () => {
-    if (isStaff) return;
     setProducts((current) =>
       current.filter((p) => p.id !== deleteTarget.id)
     );
@@ -413,7 +407,7 @@ export default function Products() {
           </p>
         </div>
 
-        {!isStaff && <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5">
           <button
             className={btnSecondary}
             onClick={() => downloadCSV(filteredProducts)}
@@ -425,7 +419,7 @@ export default function Products() {
             <Plus size={17} />
             Add Product
           </button>
-        </div>} 
+        </div>
       </div>
 
       {/* STATISTICS */}
@@ -561,7 +555,7 @@ export default function Products() {
           <table className="w-full min-w-[980px] border-collapse">
             <thead>
               <tr>
-                {tableHeadings.filter((heading) => !isStaff || heading !== "ACTIONS").map((heading) => (
+                {tableHeadings.map((heading) => (
                   <th key={heading} className={thClass}>
                     {heading}
                   </th>
@@ -654,7 +648,7 @@ export default function Products() {
                       </span>
                     </td>
 
-                    {!isStaff && <td className={tdClass}>
+                    <td className={tdClass}>
                       <div className="flex items-center gap-[5px]">
                         <button
                           className={`${rowAction} hover:bg-blue-50 hover:text-blue-600`}
@@ -671,14 +665,14 @@ export default function Products() {
                           <Trash2 size={15} />
                         </button>
                       </div>
-                    </td>}
+                    </td>
                   </tr>
                 );
               })}
 
               {filteredProducts.length === 0 && (
                 <tr>
-                  <td colSpan={isStaff ? 7 : 8}>
+                  <td colSpan="8">
                     <div className="flex min-h-[180px] flex-col items-center justify-center gap-2 text-slate-400">
                       <Package size={27} />
                       <strong className="text-[13px] text-slate-700">
@@ -697,7 +691,7 @@ export default function Products() {
       </section>
 
       {/* ADD / EDIT MODAL */}
-      {!isStaff && showForm && (
+      {showForm && (
         <div
           className="fixed inset-0 z-[1100] grid place-items-center bg-slate-900/55 p-2 backdrop-blur-[3px] min-[601px]:p-5"
           onMouseDown={(e) => {
@@ -921,7 +915,7 @@ export default function Products() {
       )}
 
       {/* DELETE CONFIRMATION */}
-      {!isStaff && deleteTarget && (
+      {deleteTarget && (
         <div
           className="fixed inset-0 z-[1100] grid place-items-center bg-slate-900/55 p-2 backdrop-blur-[3px] min-[601px]:p-5"
           onMouseDown={(e) => {

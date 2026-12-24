@@ -23,6 +23,7 @@ import {
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
+import NewProductModal from "../../components/ui/NewProductModal";
 import { initialPurchases, initialProducts, initialSuppliers, initialPayments, initialRentals } from "../../data/sampleData";
 import { useAddPayment, useAddContact, rentedUnits } from "../../data/shop";
 
@@ -138,6 +139,18 @@ export default function Purchases() {
   );
 
   const [payAmount, setPayAmount] = useState("");
+  const [showNewProduct, setShowNewProduct] = useState(false);
+
+  // Saves the product and puts it on the first empty line, or a new one
+  const addNewProduct = (product) => {
+    setProducts((previous) => [product, ...previous]);
+    setLines((lines) => {
+      const empty = lines.findIndex((l) => !l.productId);
+      const line = { productId: product.id, quantity: 1, cost: "" };
+      return empty < 0 ? [...lines, line] : lines.map((l, i) => (i === empty ? line : l));
+    });
+    setShowNewProduct(false);
+  };
 
   const closeDetails = () => {
     setSelectedPurchase(null);
@@ -193,7 +206,19 @@ export default function Purchases() {
     }
     if (!await askConfirm(`Remove ${purchase.id}? Its stock and payment entries will be removed.`)) return;
 
-    setProducts((previous) => previous.map((p) => ({ ...p, quantity: p.quantity - bought(p.id) })));
+    // If this was the newest purchase of a product, go back to the price before it
+    const has = (entry, id) => entry.lines?.some((l) => l.productId === id);
+    const priceAfterRemoval = (p) => {
+      if (purchases.find((x) => has(x, p.id))?.id !== purchase.id) return p.purchasePrice;
+      const older = purchases.find((x) => x.id !== purchase.id && has(x, p.id));
+      const fromOlder = older?.lines.filter((l) => l.productId === p.id).at(-1).cost;
+      const saved = purchase.lines.find((l) => l.productId === p.id).previousPrice;
+      return fromOlder ?? saved ?? p.purchasePrice;
+    };
+
+    setProducts((previous) =>
+      previous.map((p) => ({ ...p, quantity: p.quantity - bought(p.id), purchasePrice: priceAfterRemoval(p) }))
+    );
     setPayments((previous) => previous.filter((payment) => payment.reference !== purchase.id));
     setPurchases((previous) => previous.filter((p) => p.id !== purchase.id));
     closeDetails();
@@ -253,6 +278,7 @@ export default function Purchases() {
       name: products.find((p) => p.id === line.productId)?.name,
       quantity: Number(line.quantity),
       cost: Number(line.cost),
+      previousPrice: products.find((p) => p.id === line.productId)?.purchasePrice,
     }));
     const items = lines.reduce((sum, line) => sum + line.quantity, 0);
 
@@ -772,6 +798,14 @@ export default function Purchases() {
                 Add product
               </button>
 
+              <button
+                type="button"
+                onClick={() => setShowNewProduct(true)}
+                className="cursor-pointer self-start text-xs font-semibold text-blue-600"
+              >
+                Add a new product not in the list
+              </button>
+
               <p className="text-[13px] text-slate-600">Subtotal: <strong>{money(linesTotal)}</strong></p>
             </div>
 
@@ -835,6 +869,9 @@ export default function Purchases() {
             </div>
           </form>
         </Modal>
+      )}
+      {showNewProduct && (
+        <NewProductModal onSave={addNewProduct} onClose={() => setShowNewProduct(false)} />
       )}
       <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>

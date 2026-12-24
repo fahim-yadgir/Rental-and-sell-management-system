@@ -1,4 +1,5 @@
 import { DetailRows } from "../../components/ui/common";
+import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useStored } from "../../data/store";
 import { initialCustomers, initialPayments, initialProducts, initialRentals, initialSales } from "../../data/sampleData";
 
@@ -44,7 +45,7 @@ export default function AlertRecord({ reference }) {
       <DetailRows
         rows={[
           ["Customer", record.customer],
-          ["Phone", record.phone || customer?.phone || "—"],
+          ["Phone", <span className="inline-flex items-center gap-1.5">{record.phone || customer?.phone || "—"}<WhatsAppButton phone={record.phone || customer?.phone} message={`Hello ${record.customer},\nRegarding ${record.id}: balance ₹${Math.max(0, record.total - record.paid)}.`} /></span>],
           ["Address", customer?.address || "—"],
           [rental ? "Booking Date" : "Invoice Date", record.date],
           ...(rental

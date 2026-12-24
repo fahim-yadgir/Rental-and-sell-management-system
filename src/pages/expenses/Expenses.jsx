@@ -22,6 +22,7 @@ import {
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
+import { initialProducts } from "../../data/sampleData";
 import { initialExpenses } from "../../data/sampleData";
 
 const categories = [
@@ -54,6 +55,7 @@ const emptyForm = () => ({
   method: "Cash",
   reference: "",
   notes: "",
+  productId: "",
 });
 
 const currency = (amount) =>
@@ -123,6 +125,7 @@ export default function Expenses() {
   const [editingExpense, setEditingExpense] = useState(null);
 
   const [form, setForm] = useState(emptyForm);
+  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [toast, setToast] = useState("");
 
   const setField = (field) => (event) =>
@@ -178,6 +181,7 @@ export default function Expenses() {
       method: expense.method,
       reference: expense.reference || "",
       notes: expense.notes || "",
+      productId: expense.productId || "",
     });
     setSelectedExpense(null);
     setShowForm(true);
@@ -209,6 +213,7 @@ export default function Expenses() {
       method: form.method,
       reference: form.reference.trim(),
       notes: form.notes.trim(),
+      productId: form.productId,
     };
 
     if (!(await askConfirm(editingExpense ? "Save changes to this expense?" : "Add this expense?"))) return;
@@ -589,6 +594,15 @@ export default function Expenses() {
               />
             </FormGroup>
 
+            <FormGroup label="Related product (optional)">
+              <select value={form.productId} onChange={setField("productId")} className={formInput}>
+                <option value="">None</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </FormGroup>
+
             <div className="col-span-full">
               <FormGroup label="Notes">
                 <textarea
@@ -645,6 +659,19 @@ export default function Expenses() {
               ["Date", selectedExpense.date],
               ["Payment Method", selectedExpense.method],
               ["Reference", selectedExpense.reference || "—"],
+              ...(selectedExpense.productId
+                ? [
+                    ["Product", products.find((p) => p.id === selectedExpense.productId)?.name ?? "Deleted product"],
+                    [
+                      "All expenses on this product",
+                      currency(
+                        expenses
+                          .filter((e) => e.productId === selectedExpense.productId)
+                          .reduce((sum, e) => sum + Number(e.amount), 0)
+                      ),
+                    ],
+                  ]
+                : []),
               ["Notes", selectedExpense.notes || "No notes"],
             ].map(([label, value]) => (
               <div

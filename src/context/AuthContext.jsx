@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -6,9 +5,14 @@ import {
   useEffect,
 } from "react";
 
+import { getStored, useStored } from "../data/store";
+import { initialStaff } from "../data/sampleData";
+import { hashPassword } from "../data/staffAuth";
+
 const AuthContext = createContext(null);
 
 const STORAGE_KEY = "rent_sell_user";
+const LAST_ROLE_KEY = "rent_sell_last_role";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -21,13 +25,14 @@ export function AuthProvider({ children }) {
   });
 
   const [loading, setLoading] = useState(true);
+  const [staffList] = useStored("staff", initialStaff);
 
   useEffect(() => {
     setLoading(false);
   }, []);
 
   // Login
-  const login = ({ email, password, role }) => {
+  const login = ({ email, password, role, phone }) => {
     if (!email?.trim() || !password?.trim()) {
       return {
         success: false,
@@ -35,7 +40,14 @@ export function AuthProvider({ children }) {
       };
     }
 
-    if (!["super-admin", "owner", "staff"].includes(role)) {
+    if (role === "staff") {
+      return {
+        success: false,
+        message: "Staff must sign in from the Staff login page.",
+      };
+    }
+
+    if (!["super-admin", "owner"].includes(role)) {
       return {
         success: false,
         message: "Invalid account role.",
@@ -44,34 +56,17 @@ export function AuthProvider({ children }) {
 
     // Frontend demo authentication only.
     // Replace with secure backend authentication later.
-    let staffAccount = null;
-    if (role === "staff") {
-      let savedStaff = [];
-      try {
-        savedStaff = JSON.parse(localStorage.getItem("rentsell:staff") || "[]");
-      } catch {
-        savedStaff = [];
-      }
-      staffAccount = savedStaff.find(
-        (member) => member.email?.toLowerCase() === email.trim().toLowerCase()
-      );
-      if (!staffAccount) {
-        return { success: false, message: "No staff account found for this email. Ask the Owner to create your account." };
-      }
-      if (staffAccount.status !== "Active") {
-        return { success: false, message: "Your staff account is inactive. Contact the Owner." };
-      }
-      if (staffAccount.password && staffAccount.password !== password) {
-        return { success: false, message: "Incorrect staff password." };
-      }
-    }
-
     const loggedInUser = {
-      id: staffAccount?.id || `USER-${Date.now()}`,
-      name: staffAccount?.name || (role === "super-admin" ? "Super Admin" : role === "owner" ? "Shop Owner" : "Staff Member"),
+      id: `USER-${Date.now()}`,
+      name:
+        role === "super-admin"
+          ? "Super Admin"
+          : role === "owner"
+          ? "Shop Owner"
+          : "Staff Member",
       email: email.trim(),
+      phone: phone?.trim() || "",
       role,
-      permissions: staffAccount?.permissions || {},
       shopId: role === "super-admin" ? null : "DEMO-SHOP-001",
     };
 
@@ -79,6 +74,7 @@ export function AuthProvider({ children }) {
       STORAGE_KEY,
       JSON.stringify(loggedInUser)
     );
+    localStorage.setItem(LAST_ROLE_KEY, role);
 
     setUser(loggedInUser);
 
@@ -88,11 +84,58 @@ export function AuthProvider({ children }) {
     };
   };
 
+  // Staff login: checks the account the owner created on the Staff page
+  const loginStaff = async ({ email, password }) => {
+    if (!email?.trim() || !password) {
+      return { success: false, message: "Enter your email and password." };
+    }
+
+    const member = getStored("staff", initialStaff).find(
+      (item) => item.email.toLowerCase() === email.trim().toLowerCase()
+    );
+
+    if (!member) {
+      return { success: false, message: "No staff account found with this email. Ask your shop owner to add you." };
+    }
+    if (!member.passwordHash) {
+      return { success: false, message: "No password is set for this account. Ask your shop owner to set one." };
+    }
+    if ((await hashPassword(password)) !== member.passwordHash) {
+      return { success: false, message: "Incorrect password." };
+    }
+    if (member.status !== "Active") {
+      return { success: false, message: "This account is inactive. Contact your shop owner." };
+    }
+
+    const staffUser = {
+      id: `STAFF-${member.id}`,
+      staffId: member.id,
+      name: member.name,
+      email: member.email,
+      phone: member.phone,
+      role: "staff",
+      shopId: "DEMO-SHOP-001",
+    };
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(staffUser));
+    localStorage.setItem(LAST_ROLE_KEY, "staff");
+    setUser(staffUser);
+
+    return { success: true, user: staffUser };
+  };
+
   // Logout
   const logout = () => {
     localStorage.removeItem(STORAGE_KEY);
     setUser(null);
   };
+
+  // Owner switched this staff account off or deleted it: sign them out
+  useEffect(() => {
+    if (user?.role !== "staff") return;
+    const member = staffList.find((item) => item.id === user.staffId);
+    if (!member || member.status !== "Active") logout();
+  }, [staffList, user]);
 
   // Role checks
   const isSuperAdmin = user?.role === "super-admin";
@@ -107,6 +150,7 @@ export function AuthProvider({ children }) {
     user,
     loading,
     login,
+    loginStaff,
     logout,
     hasRole,
     isSuperAdmin,

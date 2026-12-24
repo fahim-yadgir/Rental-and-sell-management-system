@@ -27,12 +27,15 @@ export default function ConfirmHost() {
   };
 
   return (
-    <Modal title="Please confirm" size="sm" onClose={() => answer(false)}>
-      <p className="mb-5 text-sm text-slate-600">{request.message}</p>
-      <div className="flex justify-end gap-2.5">
-        <button type="button" className={btnSecondary} onClick={() => answer(false)} autoFocus>Cancel</button>
-        <button type="button" className={btnPrimary} onClick={() => answer(true)}>Yes, continue</button>
-      </div>
-    </Modal>
+    // Above every other popup, including the product forms (z-1100)
+    <div className="relative z-[1300]">
+      <Modal title="Please confirm" size="sm" onClose={() => answer(false)}>
+        <p className="mb-5 text-sm text-slate-600">{request.message}</p>
+        <div className="flex justify-end gap-2.5">
+          <button type="button" className={btnSecondary} onClick={() => answer(false)} autoFocus>Cancel</button>
+          <button type="button" className={btnPrimary} onClick={() => answer(true)}>Yes, continue</button>
+        </div>
+      </Modal>
+    </div>
   );
 }

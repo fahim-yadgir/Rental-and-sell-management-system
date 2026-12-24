@@ -1,8 +1,8 @@
+import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { saleMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
@@ -48,8 +48,7 @@ import {
 import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
 import { defaultSettings, initialSales, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
-import { billHeader, useAddPayment, rentedUnits, useAddContact, useAddCustomerActivity } from "../../data/shop";
-import CustomerActivity from "../shared/CustomerActivity";
+import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
 
 const emptyItem = {
   productId: "",
@@ -101,8 +100,6 @@ const statusTone = {
 };
 
 export default function Sales() {
-  const { isStaff, user } = useAuth();
-  const addActivity = useAddCustomerActivity();
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [sales, setSales] = useStored("sales", initialSales);
@@ -132,7 +129,6 @@ export default function Sales() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const [payAmount, setPayAmount] = useState("");
-  const [payDate, setPayDate] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [payMethod, setPayMethod] = useState("Cash");
   const [cashPart, setCashPart] = useState("");
   // Payment choice on the create form
@@ -147,19 +143,17 @@ export default function Sales() {
 
   // Only sales made in the app are linked to stock
   const canCancel =
-    !isStaff && selectedSale &&
+    selectedSale &&
     selectedSale.status !== "cancelled" &&
     selectedSale.items.every((item) => item.productId);
 
   const deleteSale = async (sale) => {
-    if (isStaff) return false;
     if (!await askConfirm(`Delete ${sale.id}? Its payment entries are removed too. This cannot be undone.`)) return;
     if (sale.status !== "cancelled") {
       setProducts((previous) =>
         previous.map((p) => ({ ...p, quantity: p.quantity + unitsOn(sale, p.id) }))
       );
     }
-    addActivity({ customer: sale.customer, phone: sale.phone, reference: sale.id, transactionType: "Sales", action: "Deleted", description: `Sale ${sale.id} was deleted for customer ${sale.customer}.`, actor: user?.name || (isStaff ? "Staff" : "Owner") });
     setPayments((previous) => previous.filter((x) => x.reference !== sale.id));
     setSales((previous) => previous.filter((s) => s.id !== sale.id));
     setSelectedId(null);
@@ -167,7 +161,6 @@ export default function Sales() {
   };
 
   const cancelSale = async (sale) => {
-    if (isStaff) return false;
     const refund = sale.paid > 0 ? ` Record a refund of ₹${sale.paid} to ${sale.customer}.` : "";
     if (!await askConfirm(`Cancel ${sale.id}? Stock will be returned.${refund}`)) return;
 
@@ -184,7 +177,6 @@ export default function Sales() {
             .reduce((sum, item) => sum + Number(item.quantity), 0),
       }))
     );
-    addActivity({ customer: sale.customer, phone: sale.phone, reference: sale.id, transactionType: "Sales", action: "Cancelled", description: `Sale ${sale.id} was cancelled for customer ${sale.customer}.`, actor: user?.name || (isStaff ? "Staff" : "Owner") });
     addPayment({
       party: sale.customer,
       reference: sale.id,
@@ -308,7 +300,6 @@ export default function Sales() {
   };
 
   const openEdit = (sale) => {
-    if (isStaff) return;
     setForm({
       ...emptyForm(),
       customer: sale.customer,
@@ -399,7 +390,6 @@ export default function Sales() {
         previous.map((x) => (x.reference === updated.id ? { ...x, party: updated.customer } : x))
       );
       addCustomer(updated.customer, updated.phone);
-      addActivity({ customer: updated.customer, phone: updated.phone, reference: updated.id, transactionType: "Sales", action: "Edited", description: `Sale ${updated.id} details were edited for customer ${updated.customer}.`, actor: user?.name || "Owner" });
       setShowCreate(false);
       setEditingId(null);
       setShare(saleMessage(updated, "Updated invoice"));
@@ -442,19 +432,16 @@ export default function Sales() {
 
     setSales((previous) => [newSale, ...previous]);
     addCustomer(newSale.customer, newSale.phone);
-    addActivity({ customer: newSale.customer, phone: newSale.phone, reference: newSale.id, transactionType: "Sales", action: "Added", description: `Sale ${newSale.id} was created for customer ${newSale.customer}.`, actor: user?.name || (isStaff ? "Staff" : "Owner") });
     setSettings((previous) => ({
       ...previous,
       invoice: { ...previous.invoice, nextNumber: String(number + 1) },
     }));
     const firstPayment = { party: newSale.customer, reference: newSale.id, transactionType: "Sales", date: newSale.date };
-    if (paid > 0) {
-      if (split) {
-        addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
-        addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
-      } else {
-        addPayment({ ...firstPayment, amount: paid, method: newMethod });
-      }
+    if (split) {
+      addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
+      addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
+    } else {
+      addPayment({ ...firstPayment, amount: paid, method: newMethod });
     }
     setProducts((previous) =>
       previous.map((p) => (sold[p.id] ? { ...p, quantity: p.quantity - sold[p.id] } : p))
@@ -500,17 +487,15 @@ export default function Sales() {
       })
     );
 
-    const entry = { party: selectedSale.customer, reference: selectedSale.id, transactionType: "Sales", date: payDate };
+    const entry = { party: selectedSale.customer, reference: selectedSale.id, transactionType: "Sales" };
     if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
       addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
     } else {
       addPayment({ ...entry, amount, method: payMethod });
     }
-    addActivity({ customer: selectedSale.customer, phone: selectedSale.phone, reference: selectedSale.id, transactionType: "Sales", action: "Payment received", description: `${currency(amount)} payment received from ${selectedSale.customer} for ${selectedSale.id} on ${formatDate(payDate)}.`, actor: user?.name || (isStaff ? "Staff" : "Owner"), date: payDate });
     setCashPart("");
     setPayAmount("");
-    setPayDate(new Date().toLocaleDateString("en-CA"));
     setShare(paymentMessage({ ...selectedSale, paid: round2(selectedSale.paid + amount) }, amount, payMethod));
     notify("Payment recorded.");
   };
@@ -711,14 +696,12 @@ export default function Sales() {
 
       <PageHeader
         title="Sales"
-        subtitle={isStaff ? "Create and view sales invoices." : "Create invoices, track payments and print bills."}
+        subtitle="Create invoices, track payments and print bills."
       >
-        {!isStaff && (
-          <button className={btnSecondary} onClick={exportCSV}>
-            <Download size={16} />
-            Export CSV
-          </button>
-        )}
+        <button className={btnSecondary} onClick={exportCSV}>
+          <Download size={16} />
+          Export CSV
+        </button>
 
         <button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
@@ -726,11 +709,11 @@ export default function Sales() {
         </button>
       </PageHeader>
 
-      {!isStaff && <DateFilter value={dateFilter} onChange={setDateFilter} />}
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
       {/* SUMMARY CARDS */}
 
-      {!isStaff && <SummaryGrid>
+      <SummaryGrid>
         <SummaryCard
           icon={ShoppingCart}
           tone="blue"
@@ -759,7 +742,7 @@ export default function Sales() {
           value={datedSales.length}
           hint="Including cancelled"
         />
-      </SummaryGrid>}
+      </SummaryGrid>
 
       {/* SALES TABLE */}
 
@@ -833,7 +816,6 @@ export default function Sales() {
                       onClick={() => {
                         setSelectedId(sale.id);
                         setPayAmount("");
-                        setPayDate(new Date().toLocaleDateString("en-CA"));
                       }}
                     >
                       Pay
@@ -852,28 +834,23 @@ export default function Sales() {
                     onClick={() => {
                       setSelectedId(sale.id);
                       setPayAmount("");
-                      setPayDate(new Date().toLocaleDateString("en-CA"));
                     }}
                   >
                     <Eye size={15} />
                     View
                   </button>
 
-                  {!isStaff && (
-                    <>
-                      <button
-                        className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
-                        title={sale.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
-                        disabled={sale.status === "cancelled" || !sale.items.every((item) => item.productId)}
-                        onClick={() => openEdit(sale)}
-                      >
-                        <EditIcon size={15} />
-                      </button>
-                      <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteSale(sale)}>
-                        <DeleteIcon size={15} />
-                      </button>
-                    </>
-                  )}
+                  <button
+                    className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
+                    title={sale.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
+                    disabled={sale.status === "cancelled" || !sale.items.every((item) => item.productId)}
+                    onClick={() => openEdit(sale)}
+                  >
+                    <EditIcon size={15} />
+                  </button>
+                  <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteSale(sale)}>
+                    <DeleteIcon size={15} />
+                  </button>
                 </div>
               </td>
             </tr>
@@ -1059,53 +1036,51 @@ export default function Sales() {
                 />
               </FormGroup>
 
-              <>
-                  <FormGroup label="Amount Paid (₹)">
-                    <input
-                      type="number"
-                      min="0"
-                      value={form.paid}
-                      onChange={setField("paid")}
-                      disabled={!!editingId}
-                      className={formInput}
-                    />
-                  </FormGroup>
+              <FormGroup label="Amount Paid (₹)">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.paid}
+                  onChange={setField("paid")}
+                  disabled={!!editingId}
+                  className={formInput}
+                />
+              </FormGroup>
 
-                  {!editingId && (
-                    <FormGroup label="Payment Method">
-                      <select
-                        value={newMethod}
-                        onChange={(event) => setNewMethod(event.target.value)}
-                        className={formInput}
-                      >
-                        {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
-                          <option key={name}>{name}</option>
-                        ))}
-                      </select>
-                    </FormGroup>
-                  )}
+              {!editingId && (
+                <FormGroup label="Payment Method">
+                  <select
+                    value={newMethod}
+                    onChange={(event) => setNewMethod(event.target.value)}
+                    className={formInput}
+                  >
+                    {["Cash", "Online", "Cash + Online", "UPI", "Bank Transfer", "Credit Card", "Debit Card", "Cheque"].map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </FormGroup>
+              )}
 
-                  {!editingId && newMethod === "Cash + Online" && !(paid > 0) && (
-                    <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and online.</p>
-                  )}
+              {!editingId && newMethod === "Cash + Online" && !(paid > 0) && (
+                <p className="text-[11px] text-amber-600">Enter Amount Paid to split it into cash and online.</p>
+              )}
 
-                  {!editingId && paid > 0 && newMethod === "Cash + Online" && (
-                    <FormGroup label="Cash part (₹)">
-                      <input
-                        required
-                        type="number"
-                        min="0.01"
-                        step="0.01"
-                        value={newCash}
-                        onChange={(event) => setNewCash(event.target.value)}
-                        className={formInput}
-                      />
-                      <span className="text-[11px] text-slate-500">
-                        Online: {currency(Math.max(0, round2(paid - Number(newCash))))}
-                      </span>
-                    </FormGroup>
-                  )}
-              </>
+              {!editingId && paid > 0 && newMethod === "Cash + Online" && (
+                <FormGroup label="Cash part (₹)">
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={newCash}
+                    onChange={(event) => setNewCash(event.target.value)}
+                    className={formInput}
+                  />
+                  <span className="text-[11px] text-slate-500">
+                    Online: {currency(Math.max(0, round2(paid - Number(newCash))))}
+                  </span>
+                </FormGroup>
+              )}
             </div>
 
             <TotalBox
@@ -1200,6 +1175,7 @@ export default function Sales() {
             </div>
           </div>
 
+          <CollectedPayments reference={selectedSale.id} />
           <div className="grid">
             <TotalBox
               rows={[
@@ -1234,11 +1210,6 @@ export default function Sales() {
               onSubmit={recordPayment}
               className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
             >
-              <div className="min-w-0 flex-1">
-                <FormGroup label="Payment Date">
-                  <input type="date" value={payDate} onChange={(event) => setPayDate(event.target.value)} className={formInput} />
-                </FormGroup>
-              </div>
               <div className="min-w-0 flex-1">
                 <FormGroup label="Record a payment (₹)">
                   <input
@@ -1293,26 +1264,6 @@ export default function Sales() {
               </button>
             </form>
           )}
-
-          <CustomerActivity
-            reference={selectedSale.id}
-            customer={selectedSale.customer}
-            transactionType="Sales"
-            readOnly={isStaff}
-            onEditPaymentDate={(payment, date) => {
-              if (isStaff || !date) return;
-              setPayments((previous) => previous.map((item) => item.id === payment.id ? { ...item, date } : item));
-              addActivity({ customer: selectedSale.customer, phone: selectedSale.phone, reference: selectedSale.id, transactionType: "Sales", action: "Payment date edited", description: `Payment date for ${currency(payment.amount)} received from ${selectedSale.customer} was changed to ${formatDate(date)}.`, actor: user?.name || "Owner", date });
-              notify("Payment date updated.");
-            }}
-            onDeletePayment={async (payment) => {
-              if (isStaff || !(await askConfirm(`Delete payment of ${currency(payment.amount)} from ${selectedSale.customer}?`))) return;
-              setPayments((previous) => previous.filter((item) => item.id !== payment.id));
-              setSales((previous) => previous.map((item) => item.id === selectedSale.id ? { ...item, paid: Math.max(0, round2(item.paid - Number(payment.amount || 0))), status: statusFor(item.total, Math.max(0, round2(item.paid - Number(payment.amount || 0)))) } : item));
-              addActivity({ customer: selectedSale.customer, phone: selectedSale.phone, reference: selectedSale.id, transactionType: "Sales", action: "Payment deleted", description: `Payment of ${currency(payment.amount)} was deleted for customer ${selectedSale.customer}.`, actor: user?.name || "Owner" });
-              notify("Payment deleted and balance updated.");
-            }}
-          />
 
           <div className="mt-5 flex flex-col-reverse gap-2.5 min-[481px]:flex-row min-[481px]:justify-end">
             <button

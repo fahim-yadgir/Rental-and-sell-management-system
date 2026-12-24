@@ -1,4 +1,3 @@
-
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
@@ -67,11 +66,10 @@ const Sidebar = ({ user, isOpen, onClose }) => {
   const handleLogout = () => {
     onClose?.();
     logout();
-    navigate("/login", { replace: true });
+    navigate(role === "staff" ? "/staff-login" : "/login", { replace: true });
   };
 
-  // Pass complete user object so staff permissions can be checked.
-  const navigation = getNavigationByRole(role, user);
+  const navigation = getNavigationByRole(role);
 
   return (
     <>
@@ -94,9 +92,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
 
           <div>
             <h2 className="text-[19px] font-bold text-slate-800">RentSell</h2>
-            <span className="text-[11px] text-slate-500">
-              Management Platform
-            </span>
+            <span className="text-[11px] text-slate-500">Management Platform</span>
           </div>
         </div>
 
@@ -106,9 +102,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
           </div>
 
           <div className="flex min-w-0 flex-col">
-            <strong className="text-[13px] text-slate-800">
-              {user?.name || "User"}
-            </strong>
+            <strong className="text-[13px] text-slate-800">{user?.name || "User"}</strong>
             <span className="mt-[3px] text-[11px] text-slate-500">
               {role === "super-admin"
                 ? "Super Admin"
@@ -174,9 +168,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
 
         <div className="flex flex-col gap-1 border-t border-gray-200 p-4 text-xs text-slate-500">
           <span>RentSell SaaS</span>
-          <small className="text-[10px] text-slate-400">
-            Version 1.0.0
-          </small>
+          <small className="text-[10px] text-slate-400">Version 1.0.0</small>
         </div>
       </aside>
     </>

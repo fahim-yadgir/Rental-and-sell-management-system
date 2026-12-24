@@ -1,8 +1,8 @@
+import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
@@ -26,7 +26,6 @@ import {
 } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
-import { hasPermission } from "../../utils/permissions";
 import {
   EmptyState,
   FilterTabs,
@@ -51,8 +50,7 @@ import {
 import { Pencil as EditIcon, Ban as CancelIcon, Trash2 as DeleteIcon } from "lucide-react";
 import { useStored } from "../../data/store";
 import { defaultSettings, initialRentals, initialProducts, initialCustomers, initialPayments } from "../../data/sampleData";
-import { billHeader, useAddPayment, rentedUnits, useAddContact, useAddCustomerActivity } from "../../data/shop";
-import CustomerActivity from "../shared/CustomerActivity";
+import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../data/shop";
 
 /* ---------- sample data ----------
    One record per rental. The booking status (Upcoming / Active / Overdue /
@@ -185,11 +183,6 @@ const emptyForm = () => ({
 });
 
 export default function Rentals() {
-  const { isStaff, user } = useAuth();
-
-  const canProcessReturn =
-    !isStaff || hasPermission(user, "rentals", "returnRental");
-  const addActivity = useAddCustomerActivity();
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [rentals, setRentals] = useStored("rentals", initialRentals);
@@ -212,12 +205,9 @@ export default function Rentals() {
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
-const [returnId, setReturnId] = useState(null);
-const [refundDeposit, setRefundDeposit] = useState(true);
-const [actualReturnDate, setActualReturnDate] = useState(() => localISO());
-const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
+  const [returnId, setReturnId] = useState(null);
+  const [refundDeposit, setRefundDeposit] = useState(true);
   const [payAmount, setPayAmount] = useState("");
-  const [payDate, setPayDate] = useState(() => localISO());
   const [payMethod, setPayMethod] = useState("Cash");
   const [cashPart, setCashPart] = useState("");
   // Payment choice on the create form
@@ -380,7 +370,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
   };
 
   const openEdit = (rental) => {
-    if (isStaff) return;
     const net = rental.subtotal - rental.discount;
     setForm({
       ...emptyForm(),
@@ -401,7 +390,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
 
   // Money paid on a cancelled rental is recorded as refunded
   const cancelRental = async (rental) => {
-    if (isStaff) return false;
     const refund = rental.paid > 0 ? ` A refund of ₹${rental.paid} will be recorded.` : "";
     if (!await askConfirm(`Cancel ${rental.id}?${refund}`)) return;
     setRentals((previous) =>
@@ -409,7 +397,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
         r.id === rental.id ? { ...r, cancelled: true, returned: true, returnedOn: today } : r
       )
     );
-    addActivity({ customer: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", action: "Cancelled", description: `Rental ${rental.id} was cancelled for customer ${rental.customer}.`, actor: user?.name || "Owner" });
     addPayment({
       party: rental.customer,
       reference: rental.id,
@@ -422,9 +409,7 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
   };
 
   const deleteRental = async (rental) => {
-    if (isStaff) return false;
     if (!await askConfirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
-    addActivity({ customer: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", action: "Deleted", description: `Rental ${rental.id} was deleted for customer ${rental.customer}.`, actor: user?.name || "Owner" });
     setPayments((previous) => previous.filter((x) => x.reference !== rental.id));
     setRentals((previous) => previous.filter((r) => r.id !== rental.id));
     setSelectedId(null);
@@ -519,7 +504,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
         previous.map((x) => (x.reference === updated.id ? { ...x, party: updated.customer } : x))
       );
       addCustomer(updated.customer, updated.phone);
-      addActivity({ customer: updated.customer, phone: updated.phone, reference: updated.id, transactionType: "Rental", action: "Edited", description: `Rental ${updated.id} details were edited for customer ${updated.customer}.`, actor: user?.name || "Owner" });
       setShowCreate(false);
       setEditingId(null);
       setShare(rentalMessage(updated, "Updated rental"));
@@ -561,11 +545,8 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
 
     setRentals((previous) => [rental, ...previous]);
     addCustomer(rental.customer, rental.phone);
-    addActivity({ customer: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", action: "Added", description: `Rental ${rental.id} was created for customer ${rental.customer}.`, actor: user?.name || (isStaff ? "Staff" : "Owner") });
     const firstPayment = { party: rental.customer, reference: rental.id, transactionType: "Rental", date: rental.date };
-    if (paid <= 0) {
-      // Staff can create bookings but cannot record payments.
-    } else if (split) {
+    if (split) {
       addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
       addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
     } else {
@@ -610,17 +591,15 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
       )
     );
 
-    const entry = { party: selected.customer, reference: selected.id, transactionType: "Rental", date: payDate };
+    const entry = { party: selected.customer, reference: selected.id, transactionType: "Rental" };
     if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
       addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
     } else {
       addPayment({ ...entry, amount, method: payMethod });
     }
-    addActivity({ customer: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental", action: "Payment received", description: `${currency(amount)} payment received from ${selected.customer} for ${selected.id} on ${formatDate(payDate)}.`, actor: user?.name || (isStaff ? "Staff" : "Owner"), date: payDate });
     setCashPart("");
     setPayAmount("");
-    setPayDate(localISO());
     setShare(paymentMessage({ ...selected, paid: round2(selected.paid + amount) }, amount, payMethod));
     notify("Payment recorded.");
   };
@@ -635,79 +614,44 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
   const suggestedFee = chargedDays * (Number(settings.rental.lateFee) || 0);
   const lateFee = Math.max(0, Number(feeOverride ?? suggestedFee) || 0);
 
- const openReturn = (rental) => {
-  if (!canProcessReturn) {
-    notify("You do not have permission to process rental returns.");
-    return;
-  }
-
-  if (!rental || rental.returned || rental.cancelled) return;
-
-  setFeeOverride(null);
-  setReturnId(rental.id);
-  setRefundDeposit(true);
-};
+  const openReturn = (rental) => {
+    setFeeOverride(null);
+    setReturnId(rental.id);
+    setRefundDeposit(true);
+  };
 
   const confirmReturn = () => {
-  if (!canProcessReturn) {
-    notify("You do not have permission to process rental returns.");
-    return;
-  }
+    if (!returning) return;
 
-  if (!returning || returning.returned || returning.cancelled) return;
+    setRentals((previous) =>
+      previous.map((rental) =>
+        rental.id === returning.id
+          ? {
+              ...rental,
+              returned: true,
+              returnedOn: today,
+              lateFee,
+              total: round2(rental.total + lateFee),
+              depositRefunded: rental.deposit > 0 ? refundDeposit : false,
+            }
+          : rental
+      )
+    );
 
-  setRentals((previous) =>
-    previous.map((rental) =>
-      rental.id === returning.id
-        ? {
-            ...rental,
-            returned: true,
-            returnedOn: today,
-            lateFee,
-            total: round2(rental.total + lateFee),
-            depositRefunded: rental.deposit > 0 ? refundDeposit : false,
-          }
-        : rental
-    )
-  );
-
-  addActivity({
-    customer: returning.customer,
-    phone: returning.phone,
-    reference: returning.id,
-    transactionType: "Rental",
-    action: "Returned",
-    description: `Rental ${returning.id} was marked returned for customer ${returning.customer}. Late fee: ${currency(lateFee)}. Processed by ${user?.name || "Staff"}.`,
-    actor: user?.name || "Staff",
-  });
-
-  if (refundDeposit) {
-    addPayment({
-      party: returning.customer,
-      reference: returning.id,
-      transactionType: "Rental",
-      type: "Refund",
-      amount: Math.min(returning.deposit, returning.paid),
-      notes: "Security deposit refund",
-    });
-  }
-
-  setReturnId(null);
-
-  setShare(
-    rentalMessage(
-      {
-        ...returning,
-        lateFee,
-        total: round2(returning.total + lateFee),
-        depositRefunded: returning.deposit > 0 && refundDeposit,
-      },
-      "Rental returned"
-    )
-  );
-
-  notify("Rental marked as returned.");
-};
+    if (refundDeposit) {
+      addPayment({
+        party: returning.customer,
+        reference: returning.id,
+        transactionType: "Rental",
+        type: "Refund",
+        amount: Math.min(returning.deposit, returning.paid),
+        notes: "Security deposit refund",
+      });
+    }
+    setReturnId(null);
+    setShare(rentalMessage({ ...returning, lateFee, total: round2(returning.total + lateFee), depositRefunded: returning.deposit > 0 && refundDeposit }, "Rental returned"));
+    notify("Rental marked as returned.");
+  };
 
   /* ---------- export + print ---------- */
 
@@ -924,12 +868,12 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
 
       <PageHeader
         title="Rentals"
-        subtitle={isStaff ? "Create and view rental bookings." : "Manage bookings, returns, invoices and rental payments."}
+        subtitle="Manage bookings, returns, invoices and rental payments."
       >
-        {!isStaff && <button className={btnSecondary} onClick={exportCSV}>
+        <button className={btnSecondary} onClick={exportCSV}>
           <Download size={16} />
           Export CSV
-        </button>}
+        </button>
 
         <button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
@@ -937,11 +881,11 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
         </button>
       </PageHeader>
 
-      {!isStaff && <DateFilter value={dateFilter} onChange={setDateFilter} />}
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
       {/* SUMMARY */}
 
-      {!isStaff && <SummaryGrid>
+      <SummaryGrid>
         <SummaryCard
           icon={CalendarDays}
           tone="green"
@@ -970,7 +914,7 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
           value={currency(outstanding)}
           hint="Balance still to collect"
         />
-      </SummaryGrid>}
+      </SummaryGrid>
 
       {/* RENTAL LIST */}
 
@@ -1091,7 +1035,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
                       onClick={() => {
                         setSelectedId(rental.id);
                         setPayAmount("");
-                        setPayDate(localISO());
                       }}
                     >
                       Pay
@@ -1125,24 +1068,23 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
                     onClick={() => {
                       setSelectedId(rental.id);
                       setPayAmount("");
-                      setPayDate(localISO());
                     }}
                   >
                     <Eye size={15} />
                     View
                   </button>
 
-                  {!isStaff && <button
+                  <button
                     className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
                     title={rental.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
                     disabled={rental.returned || !rental.items.every((item) => item.productId)}
                     onClick={() => openEdit(rental)}
                   >
                     <EditIcon size={15} />
-                  </button>}
-                  {!isStaff && <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
+                  </button>
+                  <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
                     <DeleteIcon size={15} />
-                  </button>}
+                  </button>
                 </div>
               </td>
             </tr>
@@ -1442,7 +1384,7 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
               ]}
             />
 
-            {editing && !isStaff && (
+            {editing && (
               <div className="col-span-full flex flex-col gap-2.5 border-t border-slate-200 pt-3 min-[481px]:flex-row">
                 <button
                   type="button"
@@ -1574,6 +1516,7 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
             </div>
           </div>
 
+          <CollectedPayments reference={selected.id} />
           <div className="grid">
             <TotalBox
               rows={[
@@ -1593,11 +1536,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
               onSubmit={recordPayment}
               className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
             >
-              <div className="min-w-0 flex-1">
-                <FormGroup label="Payment Date">
-                  <input type="date" value={payDate} onChange={(event) => setPayDate(event.target.value)} className={formInput} />
-                </FormGroup>
-              </div>
               <div className="min-w-0 flex-1">
                 <FormGroup label="Record a payment (₹)">
                   <input
@@ -1653,26 +1591,6 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
             </form>
           )}
 
-          <CustomerActivity
-            reference={selected.id}
-            customer={selected.customer}
-            transactionType="Rental"
-            readOnly={isStaff}
-            onEditPaymentDate={(payment, date) => {
-              if (isStaff || !date) return;
-              setPayments((previous) => previous.map((item) => item.id === payment.id ? { ...item, date } : item));
-              addActivity({ customer: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental", action: "Payment date edited", description: `Payment date for ${currency(payment.amount)} received from ${selected.customer} was changed to ${formatDate(date)}.`, actor: user?.name || "Owner", date });
-              notify("Payment date updated.");
-            }}
-            onDeletePayment={async (payment) => {
-              if (isStaff || !(await askConfirm(`Delete payment of ${currency(payment.amount)} from ${selected.customer}?`))) return;
-              setPayments((previous) => previous.filter((item) => item.id !== payment.id));
-              setRentals((previous) => previous.map((item) => item.id === selected.id ? { ...item, paid: Math.max(0, round2(item.paid - Number(payment.amount || 0))) } : item));
-              addActivity({ customer: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental", action: "Payment deleted", description: `Payment of ${currency(payment.amount)} was deleted for customer ${selected.customer}.`, actor: user?.name || "Owner" });
-              notify("Payment deleted and balance updated.");
-            }}
-          />
-
           <div className="mt-5 flex flex-col-reverse gap-2.5 min-[481px]:flex-row min-[481px]:justify-end">
             <button
               className={`${btnSecondary} w-full min-[481px]:w-auto`}
@@ -1707,7 +1625,7 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
               Print Invoice
             </button>
 
-            {canProcessReturn && !selected.returned && !selected.cancelled && (
+            {!selected.returned && (
               <button
                 className={`${btnPrimary} w-full min-[481px]:w-auto`}
                 onClick={() => {
@@ -1725,7 +1643,7 @@ const [lateFeePaidNow, setLateFeePaidNow] = useState(false);
 
       {/* RETURN CONFIRMATION */}
 
-      {returning && canProcessReturn && (
+      {returning && (
         <Modal size="sm" closeOnBackdrop={false} className="text-center">
           <div className="mx-auto mb-[15px] flex size-[55px] items-center justify-center rounded-full bg-blue-50 text-blue-600">
             <RotateCcw size={25} />

@@ -1,4 +1,8 @@
-
+import StaffDashboard from "./pages/staff-portal/StaffDashboard";
+import StaffSales from "./pages/staff-portal/StaffSales";
+import StaffRentals from "./pages/staff-portal/StaffRentals";
+import StaffProducts from "./pages/staff-portal/StaffProducts";
+import StaffAlerts from "./pages/staff-portal/StaffAlerts";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
@@ -6,6 +10,7 @@ import ProtectedRoute from "./routes/ProtectedRoute";
 import AdminLayout from "./layouts/AdminLayout";
 
 import Login from "./pages/auth/Login";
+import StaffLogin from "./pages/auth/StaffLogin";
 
 import Dashboard from "./pages/dashboard/Dashboard";
 import Products from "./pages/products/Products";
@@ -34,30 +39,28 @@ const OWNER = ["owner"];
 const SUPER_ADMIN = ["super-admin"];
 
 const routes = [
-  // Owner / Staff - individual staff permissions checked by ProtectedRoute
-  { path: "dashboard", element: <Dashboard />, roles: OWNER_STAFF },
-  { path: "products", element: <Products />, roles: OWNER_STAFF },
-  { path: "sales", element: <Sales />, roles: OWNER_STAFF },
-  { path: "rentals", element: <Rentals />, roles: OWNER_STAFF },
-  { path: "contacts", element: <Contacts />, roles: OWNER_STAFF },
-  { path: "customers", element: <Contacts />, roles: OWNER_STAFF },
+  // Owner / Staff
+  { path: "dashboard", element: <RoleDashboard />, roles: OWNER_STAFF },
+  { path: "products", element: <ByRole owner={<Products />} staff={<StaffProducts />} />, roles: OWNER_STAFF },
+  { path: "sales", element: <ByRole owner={<Sales />} staff={<StaffSales />} />, roles: OWNER_STAFF },
+  { path: "rentals", element: <ByRole owner={<Rentals />} staff={<StaffRentals />} />, roles: OWNER_STAFF },
+  { path: "spending", element: <Spending />, roles: OWNER },
+  { path: "purchases", element: <Navigate to="/spending?tab=purchases" replace />, roles: OWNER },
+  { path: "contacts", element: <Contacts />, roles: OWNER },
+  { path: "customers", element: <Navigate to="/contacts?tab=customers" replace />, roles: OWNER },
+  { path: "suppliers", element: <Navigate to="/contacts?tab=suppliers" replace />, roles: OWNER },
   { path: "sales-billing", element: <Navigate to="/sales" replace />, roles: OWNER_STAFF },
   { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
-  { path: "alerts", element: <Alerts />, roles: OWNER_STAFF },
-
-  // Owner / Staff - staff access depends on assigned permissions
-  { path: "spending", element: <Spending />, roles: OWNER_STAFF },
-  { path: "purchases", element: <Navigate to="/dashboard" replace />, roles: OWNER_STAFF },
-  { path: "expenses", element: <Navigate to="/spending" replace />, roles: OWNER_STAFF },
-  { path: "payments", element: <Payments />, roles: OWNER_STAFF },
-  { path: "reports", element: <Reports />, roles: OWNER_STAFF },
+  { path: "expenses", element: <Navigate to="/spending?tab=expenses" replace />, roles: OWNER },
+  { path: "payments", element: <Payments />, roles: OWNER },
+  { path: "alerts", element: <ByRole owner={<Alerts />} staff={<StaffAlerts />} />, roles: OWNER_STAFF },
+  { path: "reports", element: <Reports />, roles: OWNER },
 
   // Owner only
   { path: "staff", element: <Staff />, roles: OWNER },
   { path: "settings", element: <Settings />, roles: OWNER },
-  { path: "suppliers", element: <Navigate to="/dashboard" replace />, roles: OWNER },
 
-  // Super Admin
+  // Super admin
   { path: "super-admin", element: <SuperAdminDashboard />, roles: SUPER_ADMIN },
   { path: "shops", element: <Shops />, roles: SUPER_ADMIN },
   { path: "owners", element: <Owners />, roles: SUPER_ADMIN },
@@ -69,15 +72,22 @@ const routes = [
   { path: "platform-settings", element: <PlatformSettings />, roles: SUPER_ADMIN },
 ];
 
+// Staff use their own copies of these pages (src/pages/staff-portal)
+function ByRole({ owner, staff }) {
+  const { user } = useAuth();
+  return user?.role === "staff" ? staff : owner;
+}
+
+// Staff get their own dashboard
+function RoleDashboard() {
+  const { user } = useAuth();
+  return user?.role === "staff" ? <StaffDashboard /> : <Dashboard />;
+}
+
 // Sends each role to its own home page
 function HomeRedirect() {
   const { user } = useAuth();
-
-  const home =
-    user?.role === "super-admin"
-      ? "/super-admin"
-      : "/dashboard";
-
+  const home = user?.role === "super-admin" ? "/super-admin" : "/dashboard";
   return <Navigate to={home} replace />;
 }
 
@@ -85,6 +95,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/staff-login" element={<StaffLogin />} />
 
       <Route
         path="/"
@@ -100,11 +111,7 @@ export default function App() {
           <Route
             key={path}
             path={path}
-            element={
-              <ProtectedRoute allowedRoles={roles}>
-                {element}
-              </ProtectedRoute>
-            }
+            element={<ProtectedRoute allowedRoles={roles}>{element}</ProtectedRoute>}
           />
         ))}
 

@@ -238,6 +238,20 @@ export default function Payments() {
     setEditingPayment(null);
   };
 
+  const confirmHandover = async (payment) => {
+    if (!(await askConfirm(`Have you received ${currency(payment.amount)} in cash from ${payment.collectedByName}?`))) return;
+    setPayments((previous) =>
+      previous.map((item) =>
+        item.id === payment.id ? { ...item, verificationStatus: "Verified" } : item
+      )
+    );
+    setSelectedPayment(null);
+    notify("Cash marked as received.");
+  };
+
+  // Not limited by the date filter: old cash that was never handed over must stay visible
+  const awaitingHandover = payments.filter((p) => p.verificationStatus === "Pending Handover");
+
   const deletePayment = async (payment) => {
     const confirmed = await askConfirm(
       `Delete payment ${payment.id}?`
@@ -265,6 +279,10 @@ export default function Payments() {
       "Method",
       "Status",
       "Notes",
+      "Customer ID",
+      "Collected By (Staff ID)",
+      "Collected At",
+      "Verification",
     ];
 
     const rows = filteredPayments.map((payment) => [
@@ -278,6 +296,10 @@ export default function Payments() {
       payment.method,
       payment.status,
       payment.notes,
+      payment.customerId,
+      payment.collectedBy,
+      payment.collectedAt,
+      payment.verificationStatus,
     ]);
 
     const csv = [headers, ...rows]
@@ -395,6 +417,13 @@ export default function Payments() {
         ))}
       </div>
 
+      {awaitingHandover.length > 0 && (
+        <p className="rounded-[10px] border border-amber-300 bg-amber-50 px-[18px] py-3.5 text-xs text-amber-800">
+          Staff are holding <strong>{currency(awaitingHandover.reduce((sum, p) => sum + Number(p.amount), 0))}</strong> in
+          cash from {awaitingHandover.length} payment(s). Mark each one as received once it is handed to you.
+        </p>
+      )}
+
       {/* PAYMENT TABLE */}
 
       <section className={panelClass}>
@@ -438,7 +467,7 @@ export default function Payments() {
         </div>
 
         <TableWrap
-          minWidth={1000}
+          minWidth={1250}
           headings={[
             "Payment ID",
             "Party Name",
@@ -448,6 +477,7 @@ export default function Payments() {
             "Method",
             "Amount",
             "Status",
+            "Collected By",
             "Actions",
           ]}
         >
@@ -472,6 +502,27 @@ export default function Payments() {
                 <StatusBadge tone={statusTone[payment.status]}>
                   {payment.status}
                 </StatusBadge>
+              </td>
+              <td className={`${tdClass} text-slate-600`}>
+                {payment.collectedByName ? (
+                  <div className="flex flex-col items-start gap-1">
+                    <span className="font-semibold text-slate-800">{payment.collectedByName}</span>
+                    <span>{new Date(payment.collectedAt).toLocaleString("en-IN")}</span>
+                    {payment.verificationStatus === "Pending Handover" ? (
+                      <button
+                        type="button"
+                        className="font-semibold text-amber-700 underline"
+                        onClick={() => confirmHandover(payment)}
+                      >
+                        Mark cash received
+                      </button>
+                    ) : (
+                      <span className="text-green-600">Verified</span>
+                    )}
+                  </div>
+                ) : (
+                  "—"
+                )}
               </td>
               <td className={tdClass}>
                 <div className="flex items-center gap-[5px]">
@@ -608,6 +659,7 @@ export default function Payments() {
                 <option>Cash</option>
                 <option>Online</option>
                 <option>UPI</option>
+                <option>Card</option>
                 <option>Bank Transfer</option>
                 <option>Credit Card</option>
                 <option>Debit Card</option>
@@ -676,6 +728,14 @@ export default function Payments() {
               ["Reference", selectedPayment.reference || "—"],
               ["Payment Date", selectedPayment.date],
               ["Payment Method", selectedPayment.method],
+              ...(selectedPayment.collectedByName
+                ? [
+                    ["Customer ID", selectedPayment.customerId ?? "—"],
+                    ["Collected By", `${selectedPayment.collectedByName} (staff ID ${selectedPayment.collectedBy})`],
+                    ["Collected At", new Date(selectedPayment.collectedAt).toLocaleString("en-IN")],
+                    ["Verification", selectedPayment.verificationStatus],
+                  ]
+                : []),
               ["Notes", selectedPayment.notes || "No notes"],
             ]}
           />

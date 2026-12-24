@@ -1,5 +1,6 @@
 // Shared shop logic used by more than one page
-import { useStored } from "./store";
+import { getStored, useStored } from "./store";
+import { useAuth } from "../context/AuthContext";
 import { initialProducts, initialSales, initialRentals, initialPayments, initialPurchases, initialCustomers, initialSuppliers, initialExpenses, initialStaff } from "./sampleData";
 
 // Most units of a product that are out on rent on any one day between two
@@ -31,8 +32,25 @@ export function rentedUnits(rentals, productId, from, to, today) {
 export function useAddPayment() {
   const [, setPayments] = useStored("payments", initialPayments);
 
-  return ({ party, reference, transactionType, amount, date, type = "Customer Payment", method = "Cash", notes = "" }) => {
+  const { user } = useAuth();
+
+  return ({ party, phone, reference, transactionType, amount, date, type = "Customer Payment", method = "Cash", notes = "" }) => {
     if (!(amount > 0)) return;
+
+    // Money a staff member collects from a customer is tracked until the owner has it
+    let collection = {};
+    if (user?.role === "staff" && type === "Customer Payment") {
+      const customers = getStored("customers", initialCustomers);
+      const customer =
+        customers.find((c) => phone && c.phone === phone) ?? customers.find((c) => c.name === party);
+      collection = {
+        customerId: customer?.id ?? null,
+        collectedBy: user.staffId,
+        collectedByName: user.name,
+        collectedAt: new Date().toISOString(),
+        verificationStatus: method === "Cash" ? "Pending Handover" : "Verified",
+      };
+    }
     setPayments((previous) => [
       {
         id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -45,6 +63,7 @@ export function useAddPayment() {
         method,
         status: "Completed",
         notes,
+        ...collection,
       },
       ...previous,
     ]);

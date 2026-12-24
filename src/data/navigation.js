@@ -1,5 +1,3 @@
-import { hasPermission, moduleForPath } from "../utils/permissions";
-
 import {
   LayoutDashboard,
   Package,
@@ -22,6 +20,7 @@ import {
   Headset,
   ShieldCheck,
 } from "lucide-react";
+import { staffNavigation } from "../pages/staff-portal/staffNavigation";
 
 // ==========================================
 // OWNER NAVIGATION
@@ -108,83 +107,6 @@ export const ownerNavigation = [
 ];
 
 // ==========================================
-// STAFF NAVIGATION
-// ==========================================
-
-export const staffNavigation = [
-  {
-    title: "MAIN MENU",
-    items: [
-      {
-        label: "Dashboard",
-        path: "/dashboard",
-        icon: LayoutDashboard,
-      },
-      {
-        label: "Products & Inventory",
-        path: "/products",
-        icon: Package,
-      },
-    ],
-  },
-  {
-    title: "OPERATIONS",
-    items: [
-      {
-        label: "Sales",
-        path: "/sales",
-        icon: ShoppingCart,
-      },
-      {
-        label: "Rentals",
-        path: "/rentals",
-        icon: CalendarDays,
-      },
-      {
-        label: "Customers",
-        path: "/contacts",
-        icon: Users,
-      },
-      {
-        label: "Purchases",
-        path: "/purchases",
-        icon: Receipt,
-      },
-    ],
-  },
-  {
-    title: "FINANCE & REPORTS",
-    items: [
-      {
-        label: "Expenses",
-        path: "/spending",
-        icon: Wallet,
-      },
-      {
-        label: "Payments",
-        path: "/payments",
-        icon: IndianRupee,
-      },
-      {
-        label: "Reports & Analytics",
-        path: "/reports",
-        icon: BarChart3,
-      },
-    ],
-  },
-  {
-    title: "MANAGEMENT",
-    items: [
-      {
-        label: "Notifications",
-        path: "/alerts",
-        icon: Bell,
-      },
-    ],
-  },
-];
-
-// ==========================================
 // SUPER ADMIN NAVIGATION
 // ==========================================
 
@@ -255,27 +177,16 @@ export const superAdminNavigation = [
 // NAVIGATION BY USER ROLE
 // ==========================================
 
-export function getNavigationByRole(role, user = null) {
-  if (role === "super-admin") {
-    return superAdminNavigation;
+export function getNavigationByRole(role) {
+  switch (role) {
+    case "super-admin":
+      return superAdminNavigation;
+
+    case "staff":
+      return staffNavigation;
+
+    case "owner":
+    default:
+      return ownerNavigation;
   }
-
-  if (role !== "staff") {
-    return ownerNavigation;
-  }
-
-  // Staff sees only modules with View permission.
-  return staffNavigation
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => {
-        const module = moduleForPath(item.path);
-
-        return (
-          module &&
-          hasPermission(user, module, "view")
-        );
-      }),
-    }))
-    .filter((group) => group.items.length > 0);
 }

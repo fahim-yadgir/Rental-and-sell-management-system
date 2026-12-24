@@ -1,13 +1,8 @@
-
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
-import DateFilter, {
-  emptyDateFilter,
-  inDateRange,
-} from "../../components/ui/DateFilter";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Users,
@@ -73,6 +68,7 @@ const tableHeadings = [
 const thClass =
   "border-b border-slate-200 p-3.5 text-[10px] font-semibold tracking-[0.35px] whitespace-nowrap text-slate-500 uppercase";
 
+// No text colour here on purpose: each cell sets its own.
 const tdClass =
   "border-b border-slate-100 px-3.5 py-[15px] text-xs whitespace-nowrap";
 
@@ -103,35 +99,8 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 }
 
 export default function Customers() {
-  const { isStaff } = useAuth();
-
-  const [savedCustomers, setCustomers] = useStored(
-    "customers",
-    initialCustomers
-  );
-
-  // Staff-only hidden customer list.
-  // Original customer records remain available to Owner.
-  const [staffHiddenCustomerIds, setStaffHiddenCustomerIds] =
-    useStored("staffHiddenCustomerIds", []);
-
+  const [savedCustomers, setCustomers] = useStored("customers", initialCustomers);
   const customers = useCustomerTotals(savedCustomers);
-
-  // Date filter applies only to Owner.
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
-
-  const ownerDatedCustomers = useMemo(() => {
-    return customers.filter((customer) =>
-      inDateRange(customer.joined, dateFilter)
-    );
-  }, [customers, dateFilter]);
-
-  const visibleCustomers = isStaff
-    ? customers.filter(
-        (customer) => !staffHiddenCustomerIds.includes(customer.id)
-      )
-    : ownerDatedCustomers;
-
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 
@@ -144,18 +113,18 @@ export default function Customers() {
   const [share, setShare] = useState(null);
 
   const setField = (field) => (event) =>
-    setForm((current) => ({
-      ...current,
-      [field]: event.target.value,
-    }));
+    setForm((current) => ({ ...current, [field]: event.target.value }));
 
   const showToast = (message) => {
     setToast(message);
     setTimeout(() => setToast(""), 2500);
   };
 
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const datedCustomers = customers.filter((customer) => inDateRange(customer.joined, dateFilter));
+
   const filteredCustomers = useMemo(() => {
-    return visibleCustomers.filter((customer) => {
+    return datedCustomers.filter((customer) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
@@ -171,22 +140,19 @@ export default function Customers() {
 
       return matchesSearch && matchesFilter;
     });
-  }, [visibleCustomers, search, filter]);
+  }, [customers, search, filter, dateFilter]);
 
-  // Owner summary cards use date-filtered customer data.
-  const summaryCustomers = isStaff ? [] : ownerDatedCustomers;
-
-  const totalOutstanding = summaryCustomers.reduce(
+  const totalOutstanding = datedCustomers.reduce(
     (sum, customer) => sum + Number(customer.outstanding || 0),
     0
   );
 
-  const totalSpent = summaryCustomers.reduce(
+  const totalSpent = datedCustomers.reduce(
     (sum, customer) => sum + Number(customer.totalSpent || 0),
     0
   );
 
-  const totalOrders = summaryCustomers.reduce(
+  const totalOrders = datedCustomers.reduce(
     (sum, customer) => sum + customer.totalOrders,
     0
   );
@@ -198,17 +164,13 @@ export default function Customers() {
   };
 
   const openEditForm = (customer) => {
-    if (isStaff) return;
-
     setEditingCustomer(customer);
-
     setForm({
       name: customer.name,
       phone: customer.phone,
       email: customer.email,
       address: customer.address,
     });
-
     setShowForm(true);
   };
 
@@ -221,8 +183,6 @@ export default function Customers() {
   const handleSubmit = async (event) => {
     event.preventDefault();
 
-    if (isStaff && editingCustomer) return;
-
     if (!form.name.trim() || !form.phone.trim()) {
       showToast("Customer name and phone are required.");
       return;
@@ -233,13 +193,7 @@ export default function Customers() {
       return;
     }
 
-    const confirmed = await askConfirm(
-      editingCustomer
-        ? "Save changes to this customer?"
-        : "Add this customer?"
-    );
-
-    if (!confirmed) return;
+    if (!(await askConfirm(editingCustomer ? "Save changes to this customer?" : "Add this customer?"))) return;
 
     if (editingCustomer) {
       setCustomers((previous) =>
@@ -263,7 +217,6 @@ export default function Customers() {
       };
 
       setCustomers((previous) => [newCustomer, ...previous]);
-
       setShare(contactMessage(form, "customer"));
       showToast("Customer added successfully.");
     }
@@ -272,32 +225,7 @@ export default function Customers() {
   };
 
   const deleteCustomer = async (customer) => {
-    if (isStaff) {
-      const confirmed = await askConfirm(
-        `Remove ${customer.name} from your customer list?`
-      );
-
-      if (!confirmed) return;
-
-      // Hide customer only from Staff view.
-      setStaffHiddenCustomerIds((previous) =>
-        previous.includes(customer.id)
-          ? previous
-          : [...previous, customer.id]
-      );
-
-      if (selectedCustomer?.id === customer.id) {
-        setSelectedCustomer(null);
-      }
-
-      showToast("Customer removed from your view.");
-      return;
-    }
-
-    // Owner permanently deletes the customer.
-    const confirmed = await askConfirm(
-      `Delete customer ${customer.name}?`
-    );
+    const confirmed = await askConfirm(`Delete customer ${customer.name}?`);
 
     if (!confirmed) return;
 
@@ -313,8 +241,6 @@ export default function Customers() {
   };
 
   const exportCSV = () => {
-    if (isStaff) return;
-
     const headers = [
       "Customer ID",
       "Name",
@@ -359,7 +285,6 @@ export default function Customers() {
     link.click();
 
     URL.revokeObjectURL(url);
-
     showToast("Customer CSV exported.");
   };
 
@@ -380,75 +305,54 @@ export default function Customers() {
           <h1 className="text-[21px] font-bold text-slate-800 min-[701px]:text-[25px]">
             Customers
           </h1>
-
           <p className="mt-1.5 text-[13px] text-slate-500">
             Manage customer profiles and transaction records.
           </p>
         </div>
 
         <div className="flex w-full flex-col gap-2.5 min-[701px]:w-auto min-[701px]:flex-row">
-          {!isStaff && (
-            <button
-              className={btnSecondary}
-              onClick={exportCSV}
-            >
-              <Download size={16} />
-              Export CSV
-            </button>
-          )}
+          <button className={btnSecondary} onClick={exportCSV}>
+            <Download size={16} />
+            Export CSV
+          </button>
 
-          <button
-            className={btnPrimary}
-            onClick={openAddForm}
-          >
+          <button className={btnPrimary} onClick={openAddForm}>
             <UserPlus size={16} />
             Add Customer
           </button>
         </div>
       </div>
 
-      {/* OWNER-ONLY DATE FILTER */}
+      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
-      {!isStaff && (
-        <DateFilter
-          value={dateFilter}
-          onChange={setDateFilter}
+      {/* SUMMARY CARDS */}
+
+      <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
+        <SummaryCard
+          icon={Users}
+          tone="blue"
+          label="Total Customers"
+          value={datedCustomers.length}
         />
-      )}
-
-      {/* SUMMARY CARDS - OWNER ONLY */}
-
-      {!isStaff && (
-        <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
-          <SummaryCard
-            icon={Users}
-            tone="blue"
-            label="Total Customers"
-            value={ownerDatedCustomers.length}
-          />
-
-          <SummaryCard
-            icon={ShoppingBag}
-            tone="green"
-            label="Total Orders"
-            value={totalOrders}
-          />
-
-          <SummaryCard
-            icon={IndianRupee}
-            tone="blue"
-            label="Total Customer Spending"
-            value={money(totalSpent)}
-          />
-
-          <SummaryCard
-            icon={IndianRupee}
-            tone="red"
-            label="Outstanding Payments"
-            value={money(totalOutstanding)}
-          />
-        </div>
-      )}
+        <SummaryCard
+          icon={ShoppingBag}
+          tone="green"
+          label="Total Orders"
+          value={totalOrders}
+        />
+        <SummaryCard
+          icon={IndianRupee}
+          tone="blue"
+          label="Total Customer Spending"
+          value={money(totalSpent)}
+        />
+        <SummaryCard
+          icon={IndianRupee}
+          tone="red"
+          label="Outstanding Payments"
+          value={money(totalOutstanding)}
+        />
+      </div>
 
       {/* CUSTOMER DIRECTORY */}
 
@@ -457,7 +361,6 @@ export default function Customers() {
           <h2 className="text-base font-semibold text-slate-800">
             Customer Directory
           </h2>
-
           <p className="mt-[5px] text-xs text-slate-500">
             View and manage all registered customers.
           </p>
@@ -502,10 +405,7 @@ export default function Customers() {
             <thead className="bg-slate-50">
               <tr>
                 {tableHeadings.map((heading) => (
-                  <th
-                    key={heading}
-                    className={thClass}
-                  >
+                  <th key={heading} className={thClass}>
                     {heading}
                   </th>
                 ))}
@@ -528,7 +428,6 @@ export default function Customers() {
                         <strong className="text-[13px] font-semibold text-slate-800">
                           {customer.name}
                         </strong>
-
                         <span className="text-[11px] text-slate-400">
                           {customer.id}
                         </span>
@@ -539,31 +438,11 @@ export default function Customers() {
                   <td className={tdClass}>
                     <div className="flex flex-col gap-1.5 text-slate-600">
                       <span className="flex items-center gap-1.5">
-                        <Phone
-                          size={13}
-                          className="text-slate-400"
-                        />
-
-                        <span className="inline-flex items-center gap-1.5">
-                          {customer.phone}
-
-                          <WhatsAppButton
-                            phone={customer.phone}
-                            message={
-                              customer.outstanding > 0
-                                ? `Hello ${customer.name},\nThis is a reminder that ₹${customer.outstanding} is pending on your account.`
-                                : `Hello ${customer.name},`
-                            }
-                          />
-                        </span>
+                        <Phone size={13} className="text-slate-400" />
+                        <span className="inline-flex items-center gap-1.5">{customer.phone}<WhatsAppButton phone={customer.phone} message={customer.outstanding > 0 ? `Hello ${customer.name},\nThis is a reminder that ₹${customer.outstanding} is pending on your account.` : `Hello ${customer.name},`} /></span>
                       </span>
-
                       <span className="flex items-center gap-1.5">
-                        <Mail
-                          size={13}
-                          className="text-slate-400"
-                        />
-
+                        <Mail size={13} className="text-slate-400" />
                         {customer.email || "No email"}
                       </span>
                     </div>
@@ -603,22 +482,16 @@ export default function Customers() {
                         <Eye size={16} />
                       </button>
 
-                      {!isStaff && (
-                        <button
-                          title="Edit customer"
-                          className={`${iconButton} hover:bg-blue-50 hover:text-blue-600`}
-                          onClick={() => openEditForm(customer)}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                      )}
+                      <button
+                        title="Edit customer"
+                        className={`${iconButton} hover:bg-blue-50 hover:text-blue-600`}
+                        onClick={() => openEditForm(customer)}
+                      >
+                        <Pencil size={15} />
+                      </button>
 
                       <button
-                        title={
-                          isStaff
-                            ? "Remove from your view"
-                            : "Delete customer"
-                        }
+                        title="Delete customer"
                         className={`${iconButton} hover:bg-red-50 hover:text-red-600`}
                         onClick={() => deleteCustomer(customer)}
                       >
@@ -634,11 +507,9 @@ export default function Customers() {
           {filteredCustomers.length === 0 && (
             <div className="flex flex-col items-center px-5 py-[45px] text-center text-slate-400">
               <Users size={35} />
-
               <h3 className="mt-3 mb-[5px] text-sm font-semibold text-slate-700">
                 No customers found
               </h3>
-
               <p className="text-xs">
                 Try another search or add a new customer.
               </p>
@@ -647,7 +518,7 @@ export default function Customers() {
         </div>
 
         <div className="border-t border-slate-200 p-[13px] text-[11px] text-slate-500 min-[701px]:px-5 min-[701px]:py-3.5">
-          Showing {filteredCustomers.length} of {visibleCustomers.length} customers
+          Showing {filteredCustomers.length} of {customers.length} customers
         </div>
       </section>
 
@@ -659,10 +530,7 @@ export default function Customers() {
           subtitle="Enter the customer's contact information."
           onClose={closeForm}
         >
-          <form
-            className="grid grid-cols-1 gap-4"
-            onSubmit={handleSubmit}
-          >
+          <form className="grid grid-cols-1 gap-4" onSubmit={handleSubmit}>
             <FormGroup label="Customer Name *">
               <input
                 required
@@ -737,11 +605,9 @@ export default function Customers() {
             <div className="flex size-16 items-center justify-center rounded-full bg-blue-50 text-2xl font-bold text-blue-600">
               {selectedCustomer.name.charAt(0).toUpperCase()}
             </div>
-
             <h3 className="mt-1.5 text-[17px] font-bold text-slate-800">
               {selectedCustomer.name}
             </h3>
-
             <span className="text-xs text-slate-400">
               {selectedCustomer.id}
             </span>
@@ -749,47 +615,12 @@ export default function Customers() {
 
           <div className="grid grid-cols-1 gap-x-5 border-t border-slate-200 min-[481px]:grid-cols-2">
             {[
-              [
-                Phone,
-                "Phone",
-                <span className="inline-flex items-center gap-1.5">
-                  {selectedCustomer.phone}
-
-                  <WhatsAppButton
-                    phone={selectedCustomer.phone}
-                    message={
-                      selectedCustomer.outstanding > 0
-                        ? `Hello ${selectedCustomer.name},\nThis is a reminder that ₹${selectedCustomer.outstanding} is pending on your account.`
-                        : `Hello ${selectedCustomer.name},`
-                    }
-                  />
-                </span>,
-              ],
-              [
-                Mail,
-                "Email",
-                selectedCustomer.email || "Not provided",
-              ],
-              [
-                MapPin,
-                "Address",
-                selectedCustomer.address || "Not provided",
-              ],
-              [
-                CalendarDays,
-                "Joined",
-                selectedCustomer.joined,
-              ],
-              [
-                null,
-                "Total Orders",
-                selectedCustomer.totalOrders,
-              ],
-              [
-                null,
-                "Total Spent",
-                money(selectedCustomer.totalSpent),
-              ],
+              [Phone, "Phone", <span className="inline-flex items-center gap-1.5">{selectedCustomer.phone}<WhatsAppButton phone={selectedCustomer.phone} message={selectedCustomer.outstanding > 0 ? `Hello ${selectedCustomer.name},\nThis is a reminder that ₹${selectedCustomer.outstanding} is pending on your account.` : `Hello ${selectedCustomer.name},`} /></span>],
+              [Mail, "Email", selectedCustomer.email || "Not provided"],
+              [MapPin, "Address", selectedCustomer.address || "Not provided"],
+              [CalendarDays, "Joined", selectedCustomer.joined],
+              [null, "Total Orders", selectedCustomer.totalOrders],
+              [null, "Total Spent", money(selectedCustomer.totalSpent)],
               [
                 null,
                 "Outstanding",
@@ -805,7 +636,6 @@ export default function Customers() {
                   {Icon && <Icon size={14} />}
                   {label}
                 </span>
-
                 <strong
                   className={`text-[13px] font-semibold [overflow-wrap:anywhere] ${
                     valueClass || "text-slate-800"
@@ -825,11 +655,7 @@ export default function Customers() {
           </button>
         </Modal>
       )}
-
-      <SharePrompt
-        data={share}
-        onClose={() => setShare(null)}
-      />
+      <SharePrompt data={share} onClose={() => setShare(null)} />
     </div>
   );
 }

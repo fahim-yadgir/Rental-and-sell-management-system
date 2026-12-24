@@ -35,6 +35,13 @@ function subscribe(notify) {
   return () => listeners.delete(notify);
 }
 
+// Reload data when another tab of the app saves it
+window.addEventListener("storage", (event) => {
+  if (event.key) cache.delete(event.key);
+  else cache.clear();
+  listeners.forEach((notify) => notify());
+});
+
 // Works like useState, but saved and shared between pages.
 // "initial" must be a constant defined outside the component.
 export function useStored(name, initial, fullKey = PREFIX + name) {
@@ -50,3 +57,15 @@ export function useStored(name, initial, fullKey = PREFIX + name) {
 
   return [value, setValue];
 }
+
+// For code outside React components (e.g. the login check)
+// Reads the saved value from the browser first, so it is never out of date
+export const getStored = (name, initial) => {
+  try {
+    const saved = localStorage.getItem(PREFIX + name);
+    if (saved !== null) return JSON.parse(saved);
+  } catch {
+    // fall through to the cached or sample value
+  }
+  return read(PREFIX + name, initial);
+};
