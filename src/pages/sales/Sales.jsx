@@ -211,8 +211,9 @@ export default function Sales() {
   );
 
   const taxableAmount = Math.max(0, subtotal - discount);
-  const tax = round2((taxableAmount * Number(form.taxRate || 0)) / 100);
-  const total = round2(taxableAmount + tax);
+  const rate = Number(form.taxRate || 0);
+  const tax = round2((taxableAmount * rate) / (form.taxIncluded ? 100 + rate : 100));
+  const total = round2(taxableAmount + (form.taxIncluded ? 0 : tax));
   const paid = Math.min(total, Math.max(0, Number(form.paid || 0)));
   const balance = Math.max(0, round2(total - paid));
 
@@ -299,7 +300,7 @@ export default function Sales() {
     setNewMethod("Cash");
     setNewCash("");
     const { enabled, gstRate } = settings.tax;
-    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
+    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0, taxIncluded: !!settings.tax.pricesIncludeTax });
     setEditingId(null);
     setShowCreate(true);
   };
@@ -312,6 +313,7 @@ export default function Sales() {
       date: sale.date,
       items: sale.items.map((item) => ({ ...item })),
       discount: sale.discount,
+      taxIncluded: !!sale.taxIncluded,
       taxRate:
         sale.subtotal > sale.discount
           ? Math.round((sale.tax / (sale.subtotal - sale.discount)) * 10000) / 100
@@ -379,6 +381,7 @@ export default function Sales() {
         subtotal,
         discount,
         tax,
+        taxIncluded: !!form.taxIncluded,
         total,
         status: statusFor(total, editing.paid),
       };
@@ -428,6 +431,7 @@ export default function Sales() {
       subtotal,
       discount,
       tax,
+      taxIncluded: !!form.taxIncluded,
       total,
       paid,
       status: statusFor(total, paid),
@@ -658,7 +662,7 @@ export default function Sales() {
           <div class="totals">
             <div><span>Subtotal</span><strong>${currency(sale.subtotal)}</strong></div>
             <div><span>Discount</span><strong>${currency(sale.discount)}</strong></div>
-            <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(sale.tax)}</strong></div>
+            <div><span>${escapeHtml(settings.tax.taxLabel)}${sale.taxIncluded ? " (included in prices)" : ""}</span><strong>${currency(sale.tax)}</strong></div>
             <div class="grand"><span>Total</span><strong>${currency(sale.total)}</strong></div>
             <div><span>Paid</span><strong>${currency(sale.paid)}</strong></div>
             <div><span>Balance</span><strong>${currency(round2(sale.total - sale.paid))}</strong></div>

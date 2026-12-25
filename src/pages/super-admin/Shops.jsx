@@ -1,4 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useStored } from "../../data/store";
+import { defaultSettings } from "../../data/sampleData";
+import { initialSubscriptions } from "../../data/plans";
+import { getCurrentPlan } from "../../utils/permissions";
 import {
   Store,
   Plus,
@@ -38,7 +42,7 @@ import {
   iconButtonDanger,
 } from "../../components/ui/common";
 
-const initialShops = [
+export const initialShops = [
   {
     id: "SHOP-1001",
     name: "Shree Electronics",
@@ -143,7 +147,47 @@ const planTone = { Basic: "slate", Plus: "blue", Pro: "green", Business: "amber"
 const statusTone = { Active: "green", Pending: "amber", Suspended: "red" };
 
 export default function Shops() {
-  const [shops, setShops] = useState(initialShops);
+  const [shops, setShops] = useStored("shops", initialShops);
+  const [settings] = useStored("settings", defaultSettings);
+
+  const [subscriptions] = useStored("subscriptions", initialSubscriptions);
+
+  // Add shops that have a subscription, and the owner's shop from Settings
+  useEffect(() => {
+    const { business } = settings;
+    const found = subscriptions.map((item) => ({
+      name: item.shop.trim(),
+      owner: item.owner,
+      plan: item.plan,
+    }));
+    const ownName = business.name.trim();
+    if (ownName && ownName !== defaultSettings.business.name) {
+      found.push({ name: ownName, owner: business.owner, plan: getCurrentPlan(ownName), email: business.email, phone: business.phone });
+    }
+
+    setShops((previous) => {
+      const names = new Set(previous.map((shop) => shop.name.toLowerCase()));
+      const added = [];
+
+      for (const shop of found) {
+        const key = shop.name.toLowerCase();
+        if (!shop.name || names.has(key)) continue;
+        names.add(key);
+        added.push({
+          id: `SHOP-${Date.now()}-${added.length}`,
+          email: "",
+          phone: "",
+          category: "Other",
+          status: "Active",
+          joined: new Date().toLocaleDateString("en-CA"),
+          staff: 0,
+          ...shop,
+        });
+      }
+
+      return added.length ? [...added, ...previous] : previous;
+    });
+  }, [settings, subscriptions, setShops]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [planFilter, setPlanFilter] = useState("All");

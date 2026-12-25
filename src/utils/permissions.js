@@ -1,3 +1,4 @@
+import { storageKey } from "../data/store";
 export const PLAN_STAFF_LIMITS = {
   Basic: 2,
   Plus: 5,
@@ -66,7 +67,7 @@ export function emptyStaffPermissions() {
 // Data saved by the app in this browser
 function readSaved(key) {
   try {
-    return JSON.parse(localStorage.getItem(`rentsell:${key}`));
+    return JSON.parse(localStorage.getItem(storageKey(key)));
   } catch {
     return null;
   }

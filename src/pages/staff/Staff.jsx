@@ -1,3 +1,4 @@
+import { activeBranch } from "../../data/branches";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
@@ -200,6 +201,7 @@ export default function Staff() {
         email: form.email.trim(),
         phone: form.phone.trim(),
         passwordHash,
+        branchId: activeBranch(),
         permissions: form.permissions,
         role: "Staff",
         status: "Active",

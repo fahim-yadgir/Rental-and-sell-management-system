@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 
@@ -26,7 +27,9 @@ export default function AdminLayout() {
         />
 
         <main className="min-w-0 flex-1 p-4 md:p-6">
-          <Outlet />
+          <Suspense fallback={<p className="p-4 text-sm text-slate-500">Loading…</p>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

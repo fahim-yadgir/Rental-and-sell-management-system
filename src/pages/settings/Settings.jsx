@@ -1,3 +1,4 @@
+import AlertsPanel from "../../components/ui/AlertsPanel";
 import { askConfirm } from "../../components/ui/Confirm";
 import { useState } from "react";
 import {
@@ -163,16 +164,30 @@ export default function Settings() {
           <p className="mt-1 mb-2.5 text-xs text-slate-500">
             Upload your business logo for invoices.
           </p>
-          <button
-            type="button"
-            className={btnSecondary}
-            onClick={() =>
-              showToast("Logo upload will be available with backend integration.")
-            }
-          >
-            <Upload size={14} />
-            Upload Logo
-          </button>
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            aria-label="Upload logo"
+            className="text-xs"
+            onChange={(event) => {
+              const file = event.target.files[0];
+              if (!file) return;
+              if (file.size > 200 * 1024) {
+                showToast("Choose an image under 200 KB.");
+                return;
+              }
+              const reader = new FileReader();
+              reader.onload = () => {
+                setSettings((previous) => ({
+                  ...previous,
+                  business: { ...previous.business, logo: reader.result },
+                }));
+                showToast("Logo saved.");
+              };
+              reader.readAsDataURL(file);
+            }}
+          />
+          {settings.business.logo && <img src={settings.business.logo} alt="Your logo" className="mt-2 h-12" />}
         </div>
       </div>
 
@@ -231,7 +246,7 @@ export default function Settings() {
           "invoice",
           "showLogo",
           "Show business logo",
-          "Not active yet."
+          "Shown at the top of printed bills."
         )}
         {toggle(
           "invoice",
@@ -261,7 +276,7 @@ export default function Settings() {
           "tax",
           "pricesIncludeTax",
           "Prices include tax",
-          "Not active yet."
+          "Prices already include tax on new bills."
         )}
       </Options>
 
@@ -284,8 +299,8 @@ export default function Settings() {
       />
 
       <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
-        {field("rental", "defaultUnit", "Default Rental Unit (not active yet)", {
-          options: ["Hourly", "Daily", "Weekly", "Monthly"],
+        {field("rental", "defaultUnit", "Default Rental Duration", {
+          options: ["Daily", "Weekly", "Monthly"],
         })}
         {field("rental", "gracePeriod", "Grace Period (Days)", {
           type: "number",
@@ -308,7 +323,7 @@ export default function Settings() {
           "rental",
           "allowPartialReturn",
           "Allow partial returns",
-          "Not active yet."
+          "Record items that come back early."
         )}
       </Options>
     </>
@@ -316,6 +331,7 @@ export default function Settings() {
 
   const renderNotifications = () => (
     <>
+      <AlertsPanel />
       <SectionHeading
         title="Notifications"
         subtitle="Choose which business alerts you want to receive."

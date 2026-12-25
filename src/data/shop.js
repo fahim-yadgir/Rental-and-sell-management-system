@@ -1,6 +1,7 @@
 // Shared shop logic used by more than one page
 import { getStored, useStored } from "./store";
 import { useAuth } from "../context/AuthContext";
+import { getBranches, activeBranch } from "./branches";
 import { initialProducts, initialSales, initialRentals, initialPayments, initialPurchases, initialCustomers, initialSuppliers, initialExpenses, initialStaff } from "./sampleData";
 
 // Most units of a product that are out on rent on any one day between two
@@ -13,7 +14,7 @@ export function rentedUnits(rentals, productId, from, to, today) {
       end: r.returnDate < today ? today : r.returnDate,
       units: r.items
         .filter((item) => item.productId === productId)
-        .reduce((sum, item) => sum + Number(item.quantity), 0),
+        .reduce((sum, item) => sum + Number(item.quantity) - (item.returnedQty || 0), 0),
     }))
     .filter((b) => b.units > 0 && b.start <= to && b.end >= from);
 
@@ -91,7 +92,14 @@ export function useAddCustomerActivity() {
 }
 
 // Business details shown at the top of printed bills
-export function billHeader({ business, invoice }, escape) {
+export function billHeader({ business: shop, invoice }, escape) {
+  // The current branch's address and phone replace the business ones
+  const branch = getBranches().find((b) => b.id === activeBranch()) ?? {};
+  const business = {
+    ...shop,
+    ...(branch.address && { address: branch.address, city: "", state: "", pincode: "" }),
+    ...(branch.phone && { phone: branch.phone }),
+  };
   const address = [business.address, business.city, business.state, business.pincode]
     .filter(Boolean)
     .join(", ");
@@ -103,6 +111,7 @@ export function billHeader({ business, invoice }, escape) {
   ].filter(Boolean);
 
   return `<div style="border-bottom:2px solid #26292e;margin-bottom:20px">
+    ${invoice.showLogo && business.logo?.startsWith("data:image/") ? `<img src="${escape(business.logo)}" alt="" style="max-height:60px">` : ""}
     <h2 style="margin:0 0 6px">${escape(business.name)}</h2>
     ${lines.map((line) => `<p style="margin:0 0 6px">${escape(line)}</p>`).join("")}
   </div>`;

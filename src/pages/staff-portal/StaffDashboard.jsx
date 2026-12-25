@@ -1,3 +1,4 @@
+import AlertsPanel from "../../components/ui/AlertsPanel";
 import { useNavigate } from "react-router-dom";
 import { CalendarDays, Clock, Package, Plus, ShoppingCart } from "lucide-react";
 import { PageHeader, PanelHeading, SummaryCard, SummaryGrid, TableWrap, pageStack, panelClass, rowClass, tdClass } from "../../components/ui/common";
@@ -32,6 +33,8 @@ export default function StaffDashboard() {
           Sales
         </button>
       </PageHeader>
+
+      <AlertsPanel />
 
       <SummaryGrid>
         <SummaryCard icon={ShoppingCart} tone="blue" label="Today's Sales" value={todaySales.length} />

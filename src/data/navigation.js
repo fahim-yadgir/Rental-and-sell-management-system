@@ -1,4 +1,5 @@
 import {
+  MessageCircle,
   LayoutDashboard,
   Package,
   ShoppingCart,
@@ -96,6 +97,8 @@ export const ownerNavigation = [
         icon: UserCog,
         roles: ["owner"],
       },
+      { label: "WhatsApp Automation", path: "/whatsapp", icon: MessageCircle, roles: ["owner"] },
+      { label: "WhatsApp Wallet", path: "/whatsapp-wallet", icon: Wallet, roles: ["owner"] },
       {
         label: "Settings",
         path: "/settings",
@@ -164,6 +167,7 @@ export const superAdminNavigation = [
         path: "/support",
         icon: Headset,
       },
+      { label: "WhatsApp Management", path: "/whatsapp-admin", icon: MessageCircle },
       {
         label: "Platform Settings",
         path: "/platform-settings",

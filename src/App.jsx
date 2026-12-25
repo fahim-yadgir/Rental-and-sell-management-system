@@ -1,8 +1,4 @@
-import StaffDashboard from "./pages/staff-portal/StaffDashboard";
-import StaffSales from "./pages/staff-portal/StaffSales";
-import StaffRentals from "./pages/staff-portal/StaffRentals";
-import StaffProducts from "./pages/staff-portal/StaffProducts";
-import StaffAlerts from "./pages/staff-portal/StaffAlerts";
+import { lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
@@ -14,27 +10,37 @@ import AdminLayout from "./layouts/AdminLayout";
 import Login from "./pages/auth/Login";
 import StaffLogin from "./pages/auth/StaffLogin";
 
-import Dashboard from "./pages/dashboard/Dashboard";
-import Products from "./pages/products/Products";
-import Sales from "./pages/sales/Sales";
-import Rentals from "./pages/rentals/Rentals";
-import Contacts from "./pages/contacts/Contacts";
-import Spending from "./pages/spending/Spending";
-import Payments from "./pages/payments/Payments";
-import Alerts from "./pages/alerts/Alerts";
-import Reports from "./pages/reports/Reports";
-import Staff from "./pages/staff/Staff";
-import Settings from "./pages/settings/Settings";
+const StaffDashboard = lazy(() => import("./pages/staff-portal/StaffDashboard"));
+const StaffSales = lazy(() => import("./pages/staff-portal/StaffSales"));
+const StaffRentals = lazy(() => import("./pages/staff-portal/StaffRentals"));
+const StaffProducts = lazy(() => import("./pages/staff-portal/StaffProducts"));
+const StaffAlerts = lazy(() => import("./pages/staff-portal/StaffAlerts"));
+const Automation = lazy(() => import("./pages/whatsapp/Automation"));
+const Wallet = lazy(() => import("./pages/whatsapp/Wallet"));
+const WhatsAppAdmin = lazy(() => import("./pages/super-admin/WhatsAppAdmin"));
+const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
+const Products = lazy(() => import("./pages/products/Products"));
+const Sales = lazy(() => import("./pages/sales/Sales"));
+const Rentals = lazy(() => import("./pages/rentals/Rentals"));
+const Contacts = lazy(() => import("./pages/contacts/Contacts"));
+const Spending = lazy(() => import("./pages/spending/Spending"));
+const Payments = lazy(() => import("./pages/payments/Payments"));
+const Alerts = lazy(() => import("./pages/alerts/Alerts"));
+const Reports = lazy(() => import("./pages/reports/Reports"));
+const Staff = lazy(() => import("./pages/staff/Staff"));
+const Branches = lazy(() => import("./pages/branches/Branches"));
+const Settings = lazy(() => import("./pages/settings/Settings"));
+const SuperAdminDashboard = lazy(() => import("./pages/super-admin/SuperAdminDashboard"));
+const Shops = lazy(() => import("./pages/super-admin/Shops"));
+const Owners = lazy(() => import("./pages/super-admin/Owners"));
+const Subscriptions = lazy(() => import("./pages/super-admin/Subscriptions"));
+const Revenue = lazy(() => import("./pages/super-admin/Revenue"));
+const PlatformReports = lazy(() => import("./pages/super-admin/Reports"));
+const ActivityMonitoring = lazy(() => import("./pages/super-admin/ActivityMonitoring"));
+const Support = lazy(() => import("./pages/super-admin/Support"));
+const PlatformSettings = lazy(() => import("./pages/super-admin/PlatformSettings"));
 
-import SuperAdminDashboard from "./pages/super-admin/SuperAdminDashboard";
-import Shops from "./pages/super-admin/Shops";
-import Owners from "./pages/super-admin/Owners";
-import Subscriptions from "./pages/super-admin/Subscriptions";
-import Revenue from "./pages/super-admin/Revenue";
-import PlatformReports from "./pages/super-admin/Reports";
-import ActivityMonitoring from "./pages/super-admin/ActivityMonitoring";
-import Support from "./pages/super-admin/Support";
-import PlatformSettings from "./pages/super-admin/PlatformSettings";
+
 
 const OWNER_STAFF = ["owner", "staff"];
 const OWNER = ["owner"];
@@ -61,6 +67,10 @@ const routes = [
   // Owner only
   { path: "staff", element: <Staff />, roles: OWNER },
   { path: "settings", element: <Settings />, roles: OWNER },
+  { path: "branches", element: <Branches />, roles: OWNER },
+  { path: "whatsapp", element: <Automation />, roles: OWNER },
+  { path: "whatsapp-wallet", element: <Wallet />, roles: OWNER },
+  { path: "whatsapp-admin", element: <WhatsAppAdmin />, roles: SUPER_ADMIN },
 
   // Super admin
   { path: "super-admin", element: <SuperAdminDashboard />, roles: SUPER_ADMIN },

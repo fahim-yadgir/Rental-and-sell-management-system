@@ -10,6 +10,7 @@ import {
   Send,
   Headphones,
 } from "lucide-react";
+import { useStored } from "../../data/store";
 
 import {
   btnPrimary,
@@ -164,7 +165,7 @@ const viewButton =
   "inline-flex cursor-pointer items-center gap-1.5 rounded-md border-0 bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-600 transition duration-200 hover:bg-blue-600 hover:text-white";
 
 export default function Support() {
-  const [tickets, setTickets] = useState(initialTickets);
+  const [tickets, setTickets] = useStored("supportTickets", initialTickets);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [priorityFilter, setPriorityFilter] = useState("All");

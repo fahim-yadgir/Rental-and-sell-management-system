@@ -1,3 +1,4 @@
+import AlertsPanel from "../../components/ui/AlertsPanel";
 import { useState } from "react";
 import {
   Package,
@@ -271,6 +272,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4 text-slate-800 min-[551px]:gap-[22px]">
+      <AlertsPanel />
 
       {/* PAGE HEADING */}
 

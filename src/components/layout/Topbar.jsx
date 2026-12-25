@@ -1,3 +1,5 @@
+import BranchSwitcher from "../ui/BranchSwitcher";
+import { getBranches, activeBranch } from "../../data/branches";
 import { planHasExtras } from "../../utils/permissions";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -123,7 +125,10 @@ export default function Topbar({ user, onMenuClick }) {
           </span>
           <span className="hidden flex-col gap-[3px] md:flex">
             <strong className="text-xs text-slate-800">{user?.name || "User"}</strong>
-            <span className="text-[10px] text-slate-500">{roleName}</span>
+            <span className="text-[10px] text-slate-500">
+              {roleName}
+              {user?.role === "owner" && ` · ${getBranches().find((b) => b.id === activeBranch())?.name ?? ""}`}
+            </span>
           </span>
           <ChevronDown size={16} className="hidden text-slate-500 md:block" />
         </button>
@@ -131,6 +136,7 @@ export default function Topbar({ user, onMenuClick }) {
         {menuOpen && (
           <div className="absolute top-[46px] right-0 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
             <p className="truncate px-3 py-2 text-[11px] text-slate-400">{user?.email}</p>
+            {user?.role === "owner" && <BranchSwitcher />}
             {user?.role === "owner" && (
               <button type="button" className={rowClass} onClick={() => go("/settings")}>
                 Settings

@@ -1,3 +1,4 @@
+import PartialReturn from "../../components/ui/PartialReturn";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
@@ -259,9 +260,10 @@ export default function StaffRentals() {
 
   const discount = Math.min(subtotal, Math.max(0, Number(form.discount || 0)));
   const taxableAmount = Math.max(0, subtotal - discount);
-  const tax = round2((taxableAmount * Number(form.taxRate || 0)) / 100);
+  const rate = Number(form.taxRate || 0);
+  const tax = round2((taxableAmount * rate) / (form.taxIncluded ? 100 + rate : 100));
   const deposit = Math.max(0, Number(form.deposit || 0));
-  const total = round2(taxableAmount + tax + deposit);
+  const total = round2(taxableAmount + (form.taxIncluded ? 0 : tax) + deposit);
   const paid = Math.min(total, Math.max(0, Number(form.paid || 0)));
   const balance = Math.max(0, round2(total - paid));
 
@@ -370,7 +372,8 @@ export default function StaffRentals() {
     setNewMethod("Cash");
     setNewCash("");
     const { enabled, gstRate } = settings.tax;
-    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0 });
+    setForm({ ...emptyForm(), period: { Weekly: "1w", Monthly: "1m" }[settings.rental.defaultUnit] ?? "custom",
+      returnDate: { Weekly: endDate(localISO(), "1w"), Monthly: endDate(localISO(), "1m") }[settings.rental.defaultUnit] ?? "", taxRate: enabled ? Number(gstRate) || 0 : 0, taxIncluded: !!settings.tax.pricesIncludeTax });
     setEditingId(null);
     setShowCreate(true);
   };
@@ -386,7 +389,8 @@ export default function StaffRentals() {
       returnDate: rental.returnDate,
       items: rental.items.map((item) => ({ ...item })),
       discount: rental.discount,
-      taxRate: net > 0 ? Math.round((rental.tax / net) * 10000) / 100 : 0,
+      taxIncluded: !!rental.taxIncluded,
+      taxRate: net > 0 ? Math.round((rental.tax / (rental.taxIncluded ? net - rental.tax : net)) * 10000) / 100 : 0,
       deposit: rental.deposit,
       paid: rental.paid,
     });
@@ -505,10 +509,12 @@ export default function StaffRentals() {
           ...item,
           quantity: Number(item.quantity),
           rate: Number(item.rate),
+          returnedQty: item.returnedQty,
         })),
         subtotal,
         discount,
         tax,
+        taxIncluded: !!form.taxIncluded,
         deposit,
         total,
       };
@@ -546,10 +552,12 @@ export default function StaffRentals() {
         name: item.name.trim(),
         quantity: Number(item.quantity),
         rate: Number(item.rate),
+        returnedQty: item.returnedQty,
       })),
       subtotal,
       discount,
       tax,
+      taxIncluded: !!form.taxIncluded,
       deposit,
       total,
       paid,
@@ -835,7 +843,7 @@ export default function StaffRentals() {
           <div class="totals">
             <div><span>Subtotal</span><strong>${currency(rental.subtotal)}</strong></div>
             <div><span>Discount</span><strong>${currency(rental.discount)}</strong></div>
-            <div><span>${escapeHtml(settings.tax.taxLabel)}</span><strong>${currency(rental.tax)}</strong></div>
+            <div><span>${escapeHtml(settings.tax.taxLabel)}${rental.taxIncluded ? " (included in prices)" : ""}</span><strong>${currency(rental.tax)}</strong></div>
             <div><span>Security Deposit</span><strong>${currency(rental.deposit)}</strong></div>
             ${rental.lateFee ? `<div><span>Late Fee</span><strong>${currency(rental.lateFee)}</strong></div>` : ""}
             <div class="grand"><span>Total</span><strong>${currency(rental.total)}</strong></div>
@@ -1665,6 +1673,16 @@ export default function StaffRentals() {
             </label>
           )}
 
+          {settings.rental.allowPartialReturn && (
+            <PartialReturn
+              key={returning.id}
+              rental={returning}
+              onSave={(items) => {
+                setRentals((previous) => previous.map((r) => (r.id === returning.id ? { ...r, items } : r)));
+                notify("Returned items saved.");
+              }}
+            />
+          )}
           <div className="mt-[22px] flex flex-col-reverse justify-center gap-2.5 min-[481px]:flex-row">
             <button
               className={`${btnSecondary} w-full min-[481px]:w-auto`}

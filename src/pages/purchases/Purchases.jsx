@@ -28,6 +28,8 @@ import NewProductModal from "../../components/ui/NewProductModal";
 import { initialPurchases, initialProducts, initialSuppliers, initialPayments, initialRentals } from "../../data/sampleData";
 import { useAddPayment, useAddContact, rentedUnits } from "../../data/shop";
 
+const round2 = (value) => Math.round(Number(value) * 100) / 100;
+
 const filters = ["All", "Paid", "Partial", "Pending"];
 
 const money = (amount) =>

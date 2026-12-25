@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Wallet,
 } from "lucide-react";
+import { useStored } from "../../data/store";
 
 import {
   btnPrimary,
@@ -102,7 +103,7 @@ const formatDate = (date) => {
 const panelBody = "px-[17px] pb-[17px] min-[701px]:px-5 min-[701px]:pb-5";
 
 export default function Revenue() {
-  const [transactions, setTransactions] = useState(initialTransactions);
+  const [transactions, setTransactions] = useStored("platformTransactions", initialTransactions);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [methodFilter, setMethodFilter] = useState("all");

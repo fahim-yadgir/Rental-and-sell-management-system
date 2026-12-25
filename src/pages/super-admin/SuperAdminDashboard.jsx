@@ -1,3 +1,4 @@
+import { AdminAlerts } from "../../components/ui/AlertsPanel";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -32,6 +33,7 @@ import {
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import { initialTransactions } from "./Revenue";
+import { initialShops } from "./Shops";
 import { useStored } from "../../data/store";
 import { initialSubscriptions } from "../../data/plans";
 
@@ -70,61 +72,8 @@ const stats = [
   },
 ];
 
-const recentShops = [
-  { name: "Shree Electronics", owner: "Rahul Sharma", plan: "Pro", date: "20 Dec 2026", status: "Active" },
-  { name: "Modern Furniture", owner: "Amit Patil", plan: "Plus", date: "19 Dec 2026", status: "Active" },
-  { name: "Royal Event Rentals", owner: "Sameer Khan", plan: "Business", date: "19 Dec 2026", status: "Pending" },
-  { name: "Tech Equipment Hub", owner: "Vishal Deshmukh", plan: "Basic", date: "18 Dec 2026", status: "Active" },
-  { name: "City Construction Tools", owner: "Rohit Jadhav", plan: "Plus", date: "17 Dec 2026", status: "Suspended" },
-];
 
-const activities = [
-  {
-    title: "New shop registered",
-    description: "Shree Electronics created an account.",
-    time: "10 minutes ago",
-    icon: Store,
-    type: "success",
-  },
-  {
-    title: "Subscription upgraded",
-    description: "Modern Furniture upgraded to Plus.",
-    time: "35 minutes ago",
-    icon: TrendingUp,
-    type: "info",
-  },
-  {
-    title: "Payment received",
-    description: "₹2,999 subscription payment received.",
-    time: "1 hour ago",
-    icon: IndianRupee,
-    type: "success",
-  },
-  {
-    title: "Support request received",
-    description: "A shop owner submitted a support ticket.",
-    time: "2 hours ago",
-    icon: AlertTriangle,
-    type: "warning",
-  },
-];
 
-const monthlyRevenue = [
-  { month: "Jan", amount: 35 },
-  { month: "Feb", amount: 48 },
-  { month: "Mar", amount: 42 },
-  { month: "Apr", amount: 60 },
-  { month: "May", amount: 55 },
-  { month: "Jun", amount: 72 },
-  { month: "Jul", amount: 65 },
-  { month: "Aug", amount: 82 },
-  { month: "Sep", amount: 70 },
-  { month: "Oct", amount: 88 },
-  { month: "Nov", amount: 78 },
-  { month: "Dec", amount: 96 },
-];
-
-const yAxisLabels = ["₹1L", "₹75K", "₹50K", "₹25K", "₹0"];
 
 const plans = [
   { name: "Basic", shops: 320, percentage: 32, fill: "bg-blue-600" },
@@ -174,6 +123,8 @@ function ShopStatusBadge({ status }) {
 function StatCard({ item }) {
   const Icon = item.icon;
 
+
+  const navigate = useNavigate();
   return (
     <div className="min-w-0 rounded-[11px] border border-slate-200 bg-white p-[19px]">
       <div className="flex items-center justify-between">
@@ -183,7 +134,8 @@ function StatCard({ item }) {
 
         <button
           type="button"
-          aria-label="More options"
+          aria-label="View all shops"
+          onClick={() => navigate("/shops")}
           className="cursor-pointer border-0 bg-transparent text-slate-400 hover:text-slate-600"
         >
           <MoreHorizontal size={19} />
@@ -214,6 +166,20 @@ function StatCard({ item }) {
 }
 
 function RevenueChart() {
+  const [transactions] = useStored("platformTransactions", initialTransactions);
+  const year = String(new Date().getFullYear());
+  const totals = Array.from({ length: 12 }, (_, month) =>
+    transactions
+      .filter((t) => t.status === "Successful" && t.date.startsWith(`${year}-${String(month + 1).padStart(2, "0")}`))
+      .reduce((sum, t) => sum + t.amount, 0)
+  );
+  const max = Math.max(1, ...totals);
+  const yAxisLabels = [1, 0.75, 0.5, 0.25, 0].map((f) => `₹${Math.round(max * f).toLocaleString("en-IN")}`);
+  const monthlyRevenue = totals.map((total, month) => ({
+    month: new Date(2000, month).toLocaleString("en-IN", { month: "short" }),
+    amount: (total / max) * 100,
+    total,
+  }));
   return (
     <section className={panelClass}>
       <PanelHeading
@@ -233,10 +199,6 @@ function RevenueChart() {
       <div className={panelBody}>
         <div className="mb-5 flex items-center gap-3">
           <h2 className="text-2xl font-bold text-slate-800">₹4,85,600</h2>
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-green-600">
-            <TrendingUp size={14} />
-            14.5%
-          </span>
         </div>
 
         <div className="flex h-[180px] gap-3 min-[601px]:h-[210px]">
@@ -262,7 +224,7 @@ function RevenueChart() {
                   <div
                     className="min-h-1 w-[min(70%,24px)] rounded-t-[4px] bg-blue-600 transition-colors duration-200 hover:bg-steel"
                     style={{ height: `${item.amount}%` }}
-                    title={`${item.month}: ${item.amount}%`}
+                    title={`${item.month}: ₹${item.total.toLocaleString("en-IN")}`}
                   />
                   <span className="text-[8px] text-slate-400 min-[601px]:text-[9px]">
                     {item.month}
@@ -278,6 +240,12 @@ function RevenueChart() {
 }
 
 function SubscriptionSummary() {
+  const [subscriptions] = useStored("subscriptions", initialSubscriptions);
+  const live = subscriptions.filter((item) => ["Active", "Trial"].includes(item.status));
+  const split = plans.map((plan) => {
+    const count = live.filter((item) => item.plan === plan.name).length;
+    return { ...plan, shops: count, percentage: live.length ? Math.round((count / live.length) * 100) : 0 };
+  });
   return (
     <section className={panelClass}>
       <PanelHeading
@@ -289,12 +257,12 @@ function SubscriptionSummary() {
 
       <div className={panelBody}>
         <div className="mb-[25px] flex items-baseline gap-2.5">
-          <h2 className="text-[30px] font-bold text-slate-800">986</h2>
+          <h2 className="text-[30px] font-bold text-slate-800">{live.length}</h2>
           <span className="text-[11px] text-slate-500">Active subscriptions</span>
         </div>
 
         <div className="flex flex-col gap-5">
-          {plans.map((plan) => (
+          {split.map((plan) => (
             <div
               key={plan.name}
               className="grid grid-cols-[75px_minmax(0,1fr)_35px] items-center gap-3"
@@ -331,13 +299,25 @@ function SubscriptionSummary() {
 export default function SuperAdminDashboard() {
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
+  const [transactions] = useStored("platformTransactions", initialTransactions);
 
-  const payments = initialTransactions.filter(
+  const payments = transactions.filter(
     (item) =>
       item.status === "Successful" &&
       (methodFilter === "all" || item.method === methodFilter) &&
       inDateRange(item.date, dateFilter)
   );
+  const [allShops] = useStored("shops", initialShops);
+  const recentShops = [...allShops]
+    .sort((a, b) => b.joined.localeCompare(a.joined))
+    .map((shop) => ({ ...shop, date: shop.joined }));
+  const activities = recentShops.slice(0, 4).map((shop) => ({
+    title: shop.name,
+    description: `Shop registered on the ${shop.plan} plan.`,
+    time: shop.joined,
+    icon: Store,
+    type: "success",
+  }));
   const shownShops = recentShops.filter((shop) =>
     inDateRange(new Date(shop.date).toLocaleDateString("en-CA"), dateFilter)
   );
@@ -371,16 +351,15 @@ export default function SuperAdminDashboard() {
         title="Platform Dashboard"
         subtitle="Monitor your platform performance and activity."
       >
-        <button type="button" className={btnSecondary}>
-          <CalendarDays size={16} />
-          December 2026
-        </button>
+        
       </PageHeader>
 
       <div className="flex flex-wrap items-center gap-2.5">
         <DateFilter value={dateFilter} onChange={setDateFilter} />
         <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
       </div>
+
+      <AdminAlerts />
 
       {/* WELCOME BANNER */}
 

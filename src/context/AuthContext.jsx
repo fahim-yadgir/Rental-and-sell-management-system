@@ -8,6 +8,7 @@ import {
 import { getStored, useStored } from "../data/store";
 import { initialStaff } from "../data/sampleData";
 import { hashPassword } from "../data/staffAuth";
+import { openOwnerShop, findStaff } from "../data/shopAccounts";
 
 const AuthContext = createContext(null);
 
@@ -56,17 +57,19 @@ export function AuthProvider({ children }) {
 
     // Frontend demo authentication only.
     // Replace with secure backend authentication later.
+    const shop = role === "owner" ? openOwnerShop(email.trim(), phone?.trim()) : {};
     const loggedInUser = {
       id: `USER-${Date.now()}`,
       name:
         role === "super-admin"
           ? "Super Admin"
           : role === "owner"
-          ? "Shop Owner"
+          ? shop.name || "Shop Owner"
           : "Staff Member",
       email: email.trim(),
       phone: phone?.trim() || "",
       role,
+      shopKey: shop.shopKey,
       shopId: role === "super-admin" ? null : "DEMO-SHOP-001",
     };
 
@@ -90,9 +93,13 @@ export function AuthProvider({ children }) {
       return { success: false, message: "Enter your email and password." };
     }
 
-    const member = getStored("staff", initialStaff).find(
-      (item) => item.email.toLowerCase() === email.trim().toLowerCase()
+    localStorage.removeItem(STORAGE_KEY); // start from the first shop's staff list
+    const wanted = email.trim().toLowerCase();
+    const first = getStored("staff", initialStaff).find(
+      (item) => item.email.toLowerCase() === wanted
     );
+    const other = first ? null : findStaff(wanted);
+    const member = first ?? other?.member;
 
     if (!member) {
       return { success: false, message: "No staff account found with this email. Ask your shop owner to add you." };
@@ -114,6 +121,8 @@ export function AuthProvider({ children }) {
       email: member.email,
       phone: member.phone,
       role: "staff",
+      shopKey: other?.shopKey,
+      branchId: member.branchId,
       shopId: "DEMO-SHOP-001",
     };
 
