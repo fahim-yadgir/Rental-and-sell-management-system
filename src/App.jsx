@@ -7,6 +7,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "./context/AuthContext";
 import { useCan } from "./data/useCan";
+import { planHasExtras } from "./utils/permissions";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import AdminLayout from "./layouts/AdminLayout";
 
@@ -54,7 +55,7 @@ const routes = [
   { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
   { path: "expenses", element: <Navigate to="/spending?tab=expenses" replace />, roles: OWNER },
   { path: "payments", element: <Payments />, roles: OWNER },
-  { path: "alerts", element: <ByRole module="notifications" owner={<Alerts />} staff={<StaffAlerts />} />, roles: OWNER_STAFF },
+  { path: "alerts", element: <PlusOnly><ByRole module="notifications" owner={<Alerts />} staff={<StaffAlerts />} /></PlusOnly>, roles: OWNER_STAFF },
   { path: "reports", element: <Reports />, roles: OWNER },
 
   // Owner only
@@ -72,6 +73,11 @@ const routes = [
   { path: "support", element: <Support />, roles: SUPER_ADMIN },
   { path: "platform-settings", element: <PlatformSettings />, roles: SUPER_ADMIN },
 ];
+
+function PlusOnly({ children }) {
+  if (planHasExtras()) return children;
+  return <p className="text-sm text-slate-600">Alerts are available on the Plus and Pro plans. Upgrade to use them.</p>;
+}
 
 // Staff use their own copies of these pages (src/pages/staff-portal)
 function ByRole({ owner, staff, module }) {

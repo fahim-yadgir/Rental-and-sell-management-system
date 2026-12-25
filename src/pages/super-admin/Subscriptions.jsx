@@ -17,116 +17,12 @@ import {
   Power,
   CalendarClock,
 } from "lucide-react";
+import { useStored } from "../../data/store";
+import { PLAN_STAFF_LIMITS } from "../../utils/permissions";
+import { initialPlans, initialSubscriptions } from "../../data/plans";
+import { trialDates } from "../../data/trial";
 
-const initialPlans = [
-  {
-    id: "PLN001",
-    name: "Basic",
-    price: 499,
-    billingCycle: "Monthly",
-    shops: 12,
-    businesses: 1,
-    branches: 1,
-    features: ["Inventory management", "Sales billing", "Rental management"],
-    status: "Active",
-  },
-  {
-    id: "PLN002",
-    name: "Plus",
-    price: 999,
-    billingCycle: "Monthly",
-    shops: 8,
-    businesses: 1,
-    branches: 5,
-    features: ["All Basic features", "Advanced reports", "Priority support"],
-    status: "Active",
-  },
-  {
-    id: "PLN003",
-    name: "Pro",
-    price: 1999,
-    billingCycle: "Monthly",
-    shops: 5,
-    businesses: 5,
-    branches: 5,
-    features: ["All Plus features", "Multiple businesses", "Advanced analytics"],
-    status: "Active",
-  },
-  {
-    id: "PLN004",
-    name: "Business",
-    price: 0,
-    billingCycle: "Custom",
-    shops: 2,
-    businesses: 0,
-    branches: 0,
-    features: ["Custom configuration", "Dedicated support"],
-    status: "Active",
-  },
-];
 
-const initialSubscriptions = [
-  {
-    id: "SUB001",
-    shop: "Royal Furniture",
-    owner: "Rahul Sharma",
-    plan: "Pro",
-    amount: 1999,
-    billingCycle: "Monthly",
-    startDate: "2026-11-20",
-    expiryDate: "2026-12-20",
-    status: "Active",
-    paymentStatus: "Paid",
-  },
-  {
-    id: "SUB002",
-    shop: "Tech Rental Hub",
-    owner: "Amit Patil",
-    plan: "Plus",
-    amount: 999,
-    billingCycle: "Monthly",
-    startDate: "2026-11-25",
-    expiryDate: "2026-12-25",
-    status: "Active",
-    paymentStatus: "Paid",
-  },
-  {
-    id: "SUB003",
-    shop: "Event Equipment Store",
-    owner: "Sahil Khan",
-    plan: "Basic",
-    amount: 499,
-    billingCycle: "Monthly",
-    startDate: "2026-11-15",
-    expiryDate: "2026-12-15",
-    status: "Expired",
-    paymentStatus: "Pending",
-  },
-  {
-    id: "SUB004",
-    shop: "Camera World",
-    owner: "Neha Joshi",
-    plan: "Pro",
-    amount: 1999,
-    billingCycle: "Monthly",
-    startDate: "2026-12-01",
-    expiryDate: "2027-01-01",
-    status: "Active",
-    paymentStatus: "Paid",
-  },
-  {
-    id: "SUB005",
-    shop: "Medical Equipment Point",
-    owner: "Imran Shaikh",
-    plan: "Business",
-    amount: 4500,
-    billingCycle: "Custom",
-    startDate: "2026-12-05",
-    expiryDate: "2027-01-05",
-    status: "Active",
-    paymentStatus: "Paid",
-  },
-];
 
 const emptyPlan = {
   name: "",
@@ -134,6 +30,7 @@ const emptyPlan = {
   billingCycle: "Monthly",
   businesses: "1",
   branches: "1",
+  staffLimit: "2",
   features: "",
   status: "Active",
 };
@@ -185,6 +82,10 @@ function getMembership(item, today) {
   const unpaid = ["Pending", "Failed"].includes(item.paymentStatus);
   const base = { daysLeft, unpaid, expiringSoon: false };
 
+  if (item.status === "Requested") {
+    return { ...base, state: "requested", statusLabel: "Requested", hint: "Waiting for approval", hintClass: "text-blue-600" };
+  }
+
   if (item.status === "Suspended") {
     return {
       ...base,
@@ -212,7 +113,7 @@ function getMembership(item, today) {
     return {
       ...base,
       state: "active",
-      statusLabel: "Active",
+      statusLabel: item.status === "Trial" ? "Trial" : "Active",
       hint: "No expiry date",
       hintClass: "text-slate-500",
     };
@@ -224,7 +125,7 @@ function getMembership(item, today) {
     ...base,
     expiringSoon,
     state: "active",
-    statusLabel: "Active",
+    statusLabel: item.status === "Trial" ? "Trial" : "Active",
     hint: daysLeft === 0 ? "Expires today" : `${plural(daysLeft)} left`,
     hintClass: expiringSoon ? "text-amber-600" : "text-green-600",
   };
@@ -310,8 +211,8 @@ function Modal({ title, subtitle, onClose, children, wide = false }) {
 
 export default function Subscriptions() {
   const [activeTab, setActiveTab] = useState("subscriptions");
-  const [plans, setPlans] = useState(initialPlans);
-  const [subscriptions, setSubscriptions] = useState(initialSubscriptions);
+  const [plans, setPlans] = useStored("platformPlans", initialPlans);
+  const [subscriptions, setSubscriptions] = useStored("subscriptions", initialSubscriptions);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -422,6 +323,7 @@ export default function Subscriptions() {
       billingCycle: plan.billingCycle,
       businesses: String(plan.businesses),
       branches: String(plan.branches),
+      staffLimit: String(plan.staffLimit ?? PLAN_STAFF_LIMITS[plan.name] ?? 2),
       features: plan.features.join(", "),
       status: plan.status,
     });
@@ -440,6 +342,7 @@ export default function Subscriptions() {
       billingCycle: planForm.billingCycle,
       businesses: Number(planForm.businesses || 0),
       branches: Number(planForm.branches || 0),
+      staffLimit: Number(planForm.staffLimit || 0),
       features: planForm.features
         .split(",")
         .map((feature) => feature.trim())
@@ -1085,7 +988,7 @@ export default function Subscriptions() {
                   {plan.shops} shops currently assigned
                 </div>
 
-                <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3">
+                <div className="mt-5 grid grid-cols-3 gap-3 rounded-lg bg-slate-50 p-3">
                   <div>
                     <p className="text-xs text-slate-500">Businesses</p>
                     <p className="mt-1 text-base font-bold text-slate-800">
@@ -1096,6 +999,12 @@ export default function Subscriptions() {
                     <p className="text-xs text-slate-500">Branches</p>
                     <p className="mt-1 text-base font-bold text-slate-800">
                       {plan.branches === 0 ? "Custom" : plan.branches}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-slate-500">Staff</p>
+                    <p className="mt-1 text-base font-bold text-slate-800">
+                      {plan.staffLimit ?? PLAN_STAFF_LIMITS[plan.name] ?? 2}
                     </p>
                   </div>
                 </div>
@@ -1214,6 +1123,21 @@ export default function Subscriptions() {
                   value={planForm.branches}
                   onChange={(event) =>
                     updatePlanField("branches", event.target.value)
+                  }
+                  className={inputClass}
+                />
+              </label>
+
+              <label className={labelClass}>
+                Staff Limit
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={planForm.staffLimit}
+                  onChange={(event) =>
+                    updatePlanField("staffLimit", event.target.value)
                   }
                   className={inputClass}
                 />
@@ -1391,11 +1315,15 @@ export default function Subscriptions() {
                 <select
                   value={subscriptionForm.status}
                   onChange={(event) =>
-                    updateSubscriptionField("status", event.target.value)
+                    event.target.value === "Trial"
+                      ? setSubscriptionForm((prev) => ({ ...prev, status: "Trial", amount: "0", paymentStatus: "Free", ...trialDates() }))
+                      : updateSubscriptionField("status", event.target.value)
                   }
                   className={inputClass}
                 >
                   <option>Active</option>
+                  <option>Trial</option>
+                  <option>Requested</option>
                   <option>Expired</option>
                   <option>Suspended</option>
                 </select>
@@ -1411,6 +1339,7 @@ export default function Subscriptions() {
                   className={inputClass}
                 >
                   <option>Paid</option>
+                  <option>Free</option>
                   <option>Pending</option>
                   <option>Failed</option>
                 </select>

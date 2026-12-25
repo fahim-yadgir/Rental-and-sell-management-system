@@ -39,6 +39,9 @@ import {
   iconButtonHover,
   iconButtonDanger,
 } from "../../components/ui/common";
+import { useStored } from "../../data/store";
+import { defaultSettings, initialStaff } from "../../data/sampleData";
+import { getCurrentPlan, getStaffLimit } from "../../utils/permissions";
 
 const initialOwners = [
   {
@@ -120,7 +123,9 @@ const planTone = { Basic: "slate", Plus: "blue", Pro: "green", Business: "amber"
 const statusTone = { Active: "green", Pending: "amber", Suspended: "red" };
 
 export default function Owners() {
-  const [owners, setOwners] = useState(initialOwners);
+  const [owners, setOwners] = useStored("owners", initialOwners);
+  const [staff] = useStored("staff", initialStaff);
+  const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [planFilter, setPlanFilter] = useState("All");
@@ -266,12 +271,25 @@ export default function Owners() {
     URL.revokeObjectURL(url);
   };
 
+  // Staff records exist only for the shop that uses this browser
+  const staffSummary = (shop) => {
+    const limit = getStaffLimit(getCurrentPlan(shop));
+    const isThisShop =
+      shop.trim().toLowerCase() === settings.business.name.trim().toLowerCase();
+
+    if (!isThisShop) return `Count not available (limit ${limit})`;
+
+    const active = staff.filter((member) => member.status === "Active").length;
+    return `${active} active of ${limit} allowed (${staff.length} total)`;
+  };
+
   const detailRows = selectedOwner
     ? [
         ["Email Address", selectedOwner.email],
         ["Phone Number", selectedOwner.phone],
         ["Shop Name", selectedOwner.shop],
         ["Subscription Plan", selectedOwner.plan],
+        ["Staff", staffSummary(selectedOwner.shop)],
         ["Registration Date", selectedOwner.joined],
         ["Account Status", selectedOwner.status],
       ]

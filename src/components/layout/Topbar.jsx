@@ -1,3 +1,4 @@
+import { planHasExtras } from "../../utils/permissions";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Menu, Bell, Search, ChevronDown } from "lucide-react";
@@ -65,7 +66,8 @@ function ShopTools() {
         )}
       </div>
 
-      <button
+      {planHasExtras() && (
+<button
         type="button"
         onClick={() => navigate("/alerts")}
         aria-label={`Notifications, ${unread} unread`}
@@ -78,6 +80,7 @@ function ShopTools() {
           </span>
         )}
       </button>
+)}
     </>
   );
 }

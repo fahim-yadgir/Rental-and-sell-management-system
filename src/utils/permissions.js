@@ -63,20 +63,37 @@ export function emptyStaffPermissions() {
   );
 }
 
-export function getCurrentPlan() {
+// Data saved by the app in this browser
+function readSaved(key) {
   try {
-    const raw = localStorage.getItem("rent_sell_subscription");
-    const saved = raw ? JSON.parse(raw) : null;
-    const plan = typeof saved === "string" ? saved : saved?.plan;
-
-    return PLAN_STAFF_LIMITS[plan] ? plan : "Basic";
+    return JSON.parse(localStorage.getItem(`rentsell:${key}`));
   } catch {
-    return "Basic";
+    return null;
   }
 }
 
+// The shop is matched by business name. Only an unexpired Active or Trial
+// subscription counts; otherwise the shop is on Basic.
+export function getSubscription(shopName = readSaved("settings")?.business?.name) {
+  const shop = (shopName ?? "").trim().toLowerCase();
+  const today = new Date().toLocaleDateString("en-CA");
+
+  return (readSaved("subscriptions") ?? []).find(
+    (item) =>
+      ["Active", "Trial"].includes(item.status) &&
+      item.shop.trim().toLowerCase() === shop &&
+      (!item.expiryDate || item.expiryDate >= today)
+  );
+}
+
+export function getCurrentPlan(shopName) {
+  return getSubscription(shopName)?.plan ?? "Basic";
+}
+
 export function getStaffLimit(plan = getCurrentPlan()) {
-  return PLAN_STAFF_LIMITS[plan] ?? PLAN_STAFF_LIMITS.Basic;
+  const saved = (readSaved("platformPlans") ?? []).find((item) => item.name === plan);
+
+  return saved?.staffLimit ?? PLAN_STAFF_LIMITS[plan] ?? PLAN_STAFF_LIMITS.Basic;
 }
 
 export function hasPermission(user, module, action = "view") {
@@ -148,4 +165,9 @@ export function standardStaffPermissions() {
   return Object.fromEntries(
     STAFF_SCREENS.map(({ key, actions }) => [key, Object.fromEntries(actions.map((a) => [a, true]))])
   );
+}
+
+// Alerts and WhatsApp are not part of the Basic plan
+export function planHasExtras() {
+  return getCurrentPlan() !== "Basic";
 }

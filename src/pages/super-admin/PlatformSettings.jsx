@@ -19,6 +19,7 @@ import {
 } from "../../components/ui/classes";
 import FormGroup from "../../components/ui/FormGroup";
 import { PageHeader, pageStack } from "../../components/ui/common";
+import { useStored } from "../../data/store";
 
 const initialSettings = {
   platformName: "RentSell SaaS",
@@ -235,7 +236,7 @@ const formGrid = "grid grid-cols-1 gap-5 min-[551px]:grid-cols-2";
 
 export default function PlatformSettings() {
   const [activeTab, setActiveTab] = useState("general");
-  const [settings, setSettings] = useState(initialSettings);
+  const [settings, setSettings] = useStored("platformSettings", initialSettings);
   const [savedMessage, setSavedMessage] = useState("");
 
   const updateSetting = (key, value) => {

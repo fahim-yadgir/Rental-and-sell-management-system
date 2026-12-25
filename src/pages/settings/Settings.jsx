@@ -13,6 +13,7 @@ import {
   Building2,
   Upload,
   CheckCircle,
+  Lock,
 } from "lucide-react";
 
 import {
@@ -29,7 +30,9 @@ import {
   textareaClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
-import { getCurrentPlan, getStaffLimit } from "../../utils/permissions";
+import { initialSubscriptions } from "../../data/plans";
+import { getCurrentPlan, getStaffLimit, getSubscription, planHasExtras } from "../../utils/permissions";
+import OwnerPlans from "../../components/ui/OwnerPlans";
 import { useClearSampleData } from "../../data/shop";
 import { defaultSettings } from "../../data/sampleData";
 
@@ -57,6 +60,9 @@ export default function Settings() {
   const [activeSection, setActiveSection] = useState("business");
   const [settings, setSettings] = useStored("settings", defaultSettings);
   const [toast, setToast] = useState("");
+  useStored("subscriptions", initialSubscriptions); // redraw when the plan changes
+  const locked =
+    !planHasExtras() && ["notifications", "whatsapp"].includes(activeSection);
 
   const updateSection = (section, field, value) => {
     setSettings((previous) => ({
@@ -225,7 +231,7 @@ export default function Settings() {
           "invoice",
           "showLogo",
           "Show business logo",
-          "Display your business logo on invoices."
+          "Not active yet."
         )}
         {toggle(
           "invoice",
@@ -255,7 +261,7 @@ export default function Settings() {
           "tax",
           "pricesIncludeTax",
           "Prices include tax",
-          "Treat entered product prices as tax-inclusive."
+          "Not active yet."
         )}
       </Options>
 
@@ -278,7 +284,7 @@ export default function Settings() {
       />
 
       <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
-        {field("rental", "defaultUnit", "Default Rental Unit", {
+        {field("rental", "defaultUnit", "Default Rental Unit (not active yet)", {
           options: ["Hourly", "Daily", "Weekly", "Monthly"],
         })}
         {field("rental", "gracePeriod", "Grace Period (Days)", {
@@ -302,7 +308,7 @@ export default function Settings() {
           "rental",
           "allowPartialReturn",
           "Allow partial returns",
-          "Allow customers to return rented items separately."
+          "Not active yet."
         )}
       </Options>
     </>
@@ -419,13 +425,13 @@ export default function Settings() {
               {getCurrentPlan()} Plan
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              For small businesses getting started.
+              Your plan and limits.
             </p>
           </div>
 
           <span className="inline-flex items-center gap-1.5 rounded-md bg-green-100 px-2.5 py-1.5 text-[11px] font-semibold text-green-700">
             <CheckCircle size={14} />
-            Demo Active
+            {getSubscription()?.status ?? "No plan"}
           </span>
         </div>
 
@@ -447,27 +453,28 @@ export default function Settings() {
           ))}
         </div>
 
-        <button
-          type="button"
-          className={btnPrimary}
-          onClick={() =>
-            showToast(
-              "Plan upgrades will be managed through the Super Admin platform."
-            )
-          }
-        >
-          View Available Plans
-        </button>
+        <OwnerPlans business={settings.business} showToast={showToast} />
       </div>
 
-      <InfoBox icon={ShieldCheck}>
-        Subscription management, payments and plan activation will be
-        connected to the Super Admin module in the backend.
-      </InfoBox>
     </>
   );
 
   const renderActiveSection = () => {
+    if (locked) {
+      return (
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-5">
+          <Lock size={22} className="text-amber-700" />
+          <h2 className="text-base font-bold text-slate-800">Requires Plus or Pro</h2>
+          <p className="text-sm text-slate-600">
+            {activeSection === "whatsapp" ? "WhatsApp messages" : "Alerts"} are not included in the Basic plan.
+          </p>
+          <button type="button" className={btnPrimary} onClick={() => setActiveSection("subscription")}>
+            View plans
+          </button>
+        </div>
+      );
+    }
+
     switch (activeSection) {
       case "business":
         return renderBusiness();
@@ -522,6 +529,9 @@ export default function Settings() {
                 >
                   <Icon size={17} />
                   {section.label}
+                  {!planHasExtras() && ["notifications", "whatsapp"].includes(section.id) && (
+                    <Lock size={13} className="ml-auto" aria-label="Requires Plus or Pro" />
+                  )}
                 </button>
               );
             })}
@@ -534,7 +544,7 @@ export default function Settings() {
           <form onSubmit={handleSave}>
             {renderActiveSection()}
 
-            {activeSection !== "subscription" && (
+            {activeSection !== "subscription" && !locked && (
               <div className="mt-6 flex justify-end border-t border-slate-200 pt-4">
                 <button type="submit" className={`${btnPrimary} w-full min-[481px]:w-auto`}>
                   <Save size={16} />

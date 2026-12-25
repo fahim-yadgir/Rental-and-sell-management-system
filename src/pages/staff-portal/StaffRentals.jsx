@@ -466,6 +466,11 @@ export default function StaffRentals() {
       return;
     }
 
+    if (settings.rental.depositRequired && !(Number(form.deposit) > 0)) {
+      notify("Enter a security deposit, or switch this off in Settings > Rental.");
+      return;
+    }
+
     const wanted = {};
     form.items.forEach((item) => {
       wanted[item.productId] = (wanted[item.productId] || 0) + Number(item.quantity);

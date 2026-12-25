@@ -1,10 +1,11 @@
+import { planHasExtras } from "../../utils/permissions";
 import Modal from "./Modal";
 import WhatsAppButton from "./WhatsAppButton";
 import { btnSecondary } from "./classes";
 
 // Shown after something is saved. data = { phone, message } or null.
 export default function SharePrompt({ data, onClose }) {
-  if (!data || String(data.phone ?? "").replace(/\D/g, "").length < 10) return null;
+  if (!planHasExtras() || !data || String(data.phone ?? "").replace(/\D/g, "").length < 10) return null;
 
   return (
     <Modal title="Saved successfully" subtitle="Send the details on WhatsApp?" size="sm" onClose={onClose}>

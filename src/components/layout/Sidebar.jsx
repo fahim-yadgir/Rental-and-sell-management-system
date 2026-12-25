@@ -29,8 +29,10 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
+import { useStored } from "../../data/store";
+import { initialSubscriptions } from "../../data/plans";
 import { useCan } from "../../data/useCan";
-import { moduleForPath } from "../../utils/permissions";
+import { moduleForPath, planHasExtras } from "../../utils/permissions";
 import { getNavigationByRole } from "../../data/navigation";
 
 const iconMap = {
@@ -79,6 +81,14 @@ const Sidebar = ({ user, isOpen, onClose }) => {
           .filter((group) => group.items.length)
       : getNavigationByRole(role);
 
+  useStored("subscriptions", initialSubscriptions); // redraw when the plan changes
+  const menu = planHasExtras()
+    ? navigation
+    : navigation.map((group) => ({
+        ...group,
+        items: group.items?.filter((item) => item.path !== "/alerts"),
+      }));
+
   return (
     <>
       {isOpen && (
@@ -122,7 +132,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-3.5">
-          {navigation.map((group, groupIndex) => (
+          {menu.map((group, groupIndex) => (
             <div className="mb-5" key={group.title || groupIndex}>
               {group.title && (
                 <p className="mb-[9px] ml-2.5 text-[10px] font-bold tracking-[1px] text-slate-400">

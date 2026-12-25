@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Store,
@@ -28,6 +29,11 @@ import {
   tdClass,
   summaryTones,
 } from "../../components/ui/common";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
+import { initialTransactions } from "./Revenue";
+import { useStored } from "../../data/store";
+import { initialSubscriptions } from "../../data/plans";
 
 const stats = [
   {
@@ -191,6 +197,7 @@ function StatCard({ item }) {
       </h2>
 
       <div className="mt-[13px] flex flex-wrap items-center gap-[7px]">
+        {item.change && (
         <span
           className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
             item.positive ? "text-green-600" : "text-red-600"
@@ -199,6 +206,7 @@ function StatCard({ item }) {
           {item.positive ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
           {item.change}
         </span>
+        )}
         <span className="text-[10px] text-slate-400">{item.description}</span>
       </div>
     </div>
@@ -321,6 +329,38 @@ function SubscriptionSummary() {
 /* ---------- Page ---------- */
 
 export default function SuperAdminDashboard() {
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
+
+  const payments = initialTransactions.filter(
+    (item) =>
+      item.status === "Successful" &&
+      (methodFilter === "all" || item.method === methodFilter) &&
+      inDateRange(item.date, dateFilter)
+  );
+  const shownShops = recentShops.filter((shop) =>
+    inDateRange(new Date(shop.date).toLocaleDateString("en-CA"), dateFilter)
+  );
+  const [subscriptions] = useStored("subscriptions", initialSubscriptions);
+  const activeCount = subscriptions.filter(
+    (item) =>
+      ["Active", "Trial"].includes(item.status) &&
+      inDateRange(item.startDate, dateFilter)
+  ).length;
+  const collected = payments.reduce((total, item) => total + item.amount, 0);
+
+  const values = [
+    shownShops.length,
+    new Set(shownShops.map((shop) => shop.owner)).size,
+    activeCount,
+    `₹${collected.toLocaleString("en-IN")}`,
+  ];
+  const cards = stats.map((item, index) => ({
+    ...item,
+    value: values[index],
+    change: null,
+    description: dateFilter.range === "all" ? "All records" : "Selected dates",
+  }));
   const navigate = useNavigate();
 
   return (
@@ -336,6 +376,11 @@ export default function SuperAdminDashboard() {
           December 2026
         </button>
       </PageHeader>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <DateFilter value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+      </div>
 
       {/* WELCOME BANNER */}
 
@@ -361,7 +406,7 @@ export default function SuperAdminDashboard() {
       {/* STATS */}
 
       <div className="grid grid-cols-1 gap-3 min-[601px]:grid-cols-2 min-[601px]:gap-4 min-[1101px]:grid-cols-4">
-        {stats.map((item) => (
+        {cards.map((item) => (
           <StatCard item={item} key={item.title} />
         ))}
       </div>
@@ -391,7 +436,7 @@ export default function SuperAdminDashboard() {
           </PanelHeading>
 
           <TableWrap minWidth={560} headings={shopHeadings}>
-            {recentShops.map((shop) => (
+            {shownShops.map((shop) => (
               <tr key={shop.name} className={rowClass}>
                 <td className={`${tdClass} font-semibold text-slate-800`}>
                   {shop.name}

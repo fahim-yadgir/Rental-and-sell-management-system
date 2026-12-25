@@ -32,11 +32,13 @@ import {
   tdClass,
   iconButtonHover,
 } from "../../components/ui/common";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 
-const initialTransactions = [
+export const initialTransactions = [
   { id: "TXN001", shop: "Royal Furniture", owner: "Rahul Sharma", plan: "Pro", amount: 1999, method: "UPI", date: "2026-12-18", status: "Successful", reference: "UPI123456789" },
   { id: "TXN002", shop: "Tech Rental Hub", owner: "Amit Patil", plan: "Plus", amount: 999, method: "Card", date: "2026-12-17", status: "Successful", reference: "CARD987654321" },
-  { id: "TXN003", shop: "Camera World", owner: "Neha Joshi", plan: "Pro", amount: 1999, method: "Net Banking", date: "2026-12-16", status: "Successful", reference: "NB456789123" },
+  { id: "TXN003", shop: "Camera World", owner: "Neha Joshi", plan: "Pro", amount: 1999, method: "Bank Transfer", date: "2026-12-16", status: "Successful", reference: "NB456789123" },
   { id: "TXN004", shop: "Event Equipment Store", owner: "Sahil Khan", plan: "Basic", amount: 499, method: "UPI", date: "2026-12-15", status: "Pending", reference: "UPI456123789" },
   { id: "TXN005", shop: "Medical Equipment Point", owner: "Imran Shaikh", plan: "Business", amount: 4500, method: "Bank Transfer", date: "2026-12-14", status: "Successful", reference: "BT123789456" },
   { id: "TXN006", shop: "Smart Tools Rental", owner: "Vikas More", plan: "Basic", amount: 499, method: "UPI", date: "2026-12-12", status: "Failed", reference: "UPI789456123" },
@@ -103,23 +105,12 @@ export default function Revenue() {
   const [transactions, setTransactions] = useState(initialTransactions);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [methodFilter, setMethodFilter] = useState("All");
-  const [dateFilter, setDateFilter] = useState("All");
+  const [methodFilter, setMethodFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
 
   const stats = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const scoped = transactions.filter((item) => {
-      const matchesMethod = methodFilter === "All" || item.method === methodFilter;
-      let matchesDate = true;
-      if (dateFilter !== "All") {
-        const transactionDate = new Date(`${item.date}T00:00:00`);
-        if (dateFilter === "This Month") matchesDate = transactionDate.getMonth() === today.getMonth() && transactionDate.getFullYear() === today.getFullYear();
-        if (dateFilter === "This Year") matchesDate = transactionDate.getFullYear() === today.getFullYear();
-      }
-      return matchesMethod && matchesDate;
-    });
+    const scoped = transactions.filter((item) => (methodFilter === "all" || item.method === methodFilter) && inDateRange(item.date, dateFilter));
     const successful = scoped.filter((item) => item.status === "Successful");
     const pending = scoped.filter((item) => item.status === "Pending");
     const failed = scoped.filter((item) => item.status === "Failed");
@@ -129,8 +120,6 @@ export default function Revenue() {
 
   const filteredTransactions = useMemo(() => {
     const term = search.toLowerCase();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
 
     return transactions.filter((item) => {
       const matchesSearch =
@@ -142,26 +131,8 @@ export default function Revenue() {
       const matchesStatus =
         statusFilter === "All" || item.status === statusFilter;
 
-      const matchesMethod =
-        methodFilter === "All" || item.method === methodFilter;
-
-      let matchesDate = true;
-
-      if (dateFilter !== "All") {
-        const transactionDate = new Date(`${item.date}T00:00:00`);
-
-        if (dateFilter === "This Month") {
-          matchesDate =
-            transactionDate.getMonth() === today.getMonth() &&
-            transactionDate.getFullYear() === today.getFullYear();
-        }
-
-        if (dateFilter === "This Year") {
-          matchesDate = transactionDate.getFullYear() === today.getFullYear();
-        }
-      }
-
-      return matchesSearch && matchesStatus && matchesMethod && matchesDate;
+      const matchesFilters = (methodFilter === "all" || item.method === methodFilter) && inDateRange(item.date, dateFilter);
+      return matchesSearch && matchesStatus && matchesFilters;
     });
   }, [transactions, search, statusFilter, methodFilter, dateFilter]);
 
@@ -445,28 +416,8 @@ export default function Revenue() {
             ))}
           </select>
 
-          <select
-            value={methodFilter}
-            onChange={(event) => setMethodFilter(event.target.value)}
-            className={selectClass}
-          >
-            <option value="All">All Methods</option>
-            {paymentMethods.map((method) => (
-              <option key={method} value={method}>
-                {method}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={dateFilter}
-            onChange={(event) => setDateFilter(event.target.value)}
-            className={selectClass}
-          >
-            <option value="All">All Dates</option>
-            <option value="This Month">This Month</option>
-            <option value="This Year">This Year</option>
-          </select>
+          <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+          <DateFilter value={dateFilter} onChange={setDateFilter} />
         </div>
 
         <TableWrap minWidth={900} headings={tableHeadings}>

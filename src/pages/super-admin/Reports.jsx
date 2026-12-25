@@ -29,16 +29,18 @@ import {
   rowClass,
   tdClass,
 } from "../../components/ui/common";
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
+import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 
 const initialTransactions = [
-  { id: "TXN-1001", shop: "Tech World", owner: "Rahul Sharma", plan: "Pro", amount: 4999, date: "2026-12-18", status: "Successful" },
-  { id: "TXN-1002", shop: "Modern Furniture", owner: "Amit Patil", plan: "Plus", amount: 2499, date: "2026-12-17", status: "Successful" },
-  { id: "TXN-1003", shop: "Camera House", owner: "Sameer Khan", plan: "Basic", amount: 999, date: "2026-12-16", status: "Pending" },
-  { id: "TXN-1004", shop: "Tool Rental Hub", owner: "Vijay More", plan: "Pro", amount: 4999, date: "2026-12-15", status: "Successful" },
-  { id: "TXN-1005", shop: "Event Solutions", owner: "Rohit Joshi", plan: "Plus", amount: 2499, date: "2026-12-14", status: "Failed" },
-  { id: "TXN-1006", shop: "City Electronics", owner: "Sahil Shaikh", plan: "Basic", amount: 999, date: "2026-12-12", status: "Successful" },
-  { id: "TXN-1007", shop: "Royal Decor", owner: "Nikhil Desai", plan: "Pro", amount: 4999, date: "2026-12-10", status: "Successful" },
-  { id: "TXN-1008", shop: "Furniture Point", owner: "Akash Jadhav", plan: "Plus", amount: 2499, date: "2026-12-08", status: "Pending" },
+  { id: "TXN-1001", shop: "Tech World", owner: "Rahul Sharma", plan: "Pro", amount: 4999, method: "UPI", date: "2026-12-18", status: "Successful" },
+  { id: "TXN-1002", shop: "Modern Furniture", owner: "Amit Patil", plan: "Plus", amount: 2499, method: "Card", date: "2026-12-17", status: "Successful" },
+  { id: "TXN-1003", shop: "Camera House", owner: "Sameer Khan", plan: "Basic", amount: 999, method: "Cash", date: "2026-12-16", status: "Pending" },
+  { id: "TXN-1004", shop: "Tool Rental Hub", owner: "Vijay More", plan: "Pro", amount: 4999, method: "Bank Transfer", date: "2026-12-15", status: "Successful" },
+  { id: "TXN-1005", shop: "Event Solutions", owner: "Rohit Joshi", plan: "Plus", amount: 2499, method: "UPI", date: "2026-12-14", status: "Failed" },
+  { id: "TXN-1006", shop: "City Electronics", owner: "Sahil Shaikh", plan: "Basic", amount: 999, method: "Cash", date: "2026-12-12", status: "Successful" },
+  { id: "TXN-1007", shop: "Royal Decor", owner: "Nikhil Desai", plan: "Pro", amount: 4999, method: "Card", date: "2026-12-10", status: "Successful" },
+  { id: "TXN-1008", shop: "Furniture Point", owner: "Akash Jadhav", plan: "Plus", amount: 2499, method: "Online", date: "2026-12-08", status: "Pending" },
 ];
 
 const monthlyData = [
@@ -64,7 +66,6 @@ const plans = [
   { name: "Pro", shops: 23, dot: "bg-green-500" },
 ];
 
-const periods = ["This Year", "This Month", "Last 30 Days", "Last 90 Days"];
 
 const transactionHeadings = [
   "Transaction ID",
@@ -94,13 +95,16 @@ const sumAmount = (list) => list.reduce((sum, item) => sum + item.amount, 0);
 
 export default function Reports() {
   const [transactions] = useState(initialTransactions);
-  const [period, setPeriod] = useState("This Year");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
-  const successful = transactions.filter((item) => item.status === "Successful");
-  const pending = transactions.filter((item) => item.status === "Pending");
-  const failed = transactions.filter((item) => item.status === "Failed");
+  const scoped = transactions.filter((item) => (methodFilter === "all" || item.method === methodFilter) && inDateRange(item.date, dateFilter));
+
+  const successful = scoped.filter((item) => item.status === "Successful");
+  const pending = scoped.filter((item) => item.status === "Pending");
+  const failed = scoped.filter((item) => item.status === "Failed");
 
   const totalRevenue = sumAmount(successful);
   const pendingRevenue = sumAmount(pending);
@@ -109,7 +113,7 @@ export default function Reports() {
   const filteredTransactions = useMemo(() => {
     const query = search.toLowerCase();
 
-    return transactions.filter((item) => {
+    return scoped.filter((item) => {
       const matchesSearch =
         item.id.toLowerCase().includes(query) ||
         item.shop.toLowerCase().includes(query) ||
@@ -120,7 +124,7 @@ export default function Reports() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [transactions, search, statusFilter]);
+  }, [scoped, search, statusFilter]);
 
   const exportCSV = () => {
     const headers = ["Transaction ID", "Shop", "Owner", "Plan", "Amount", "Date", "Status"];
@@ -178,15 +182,8 @@ export default function Reports() {
       <div className="flex flex-col items-start justify-between gap-3 min-[701px]:flex-row min-[701px]:items-center">
         <div className="flex h-10 items-center gap-2 rounded-[7px] border border-slate-200 bg-white px-[11px] text-blue-600">
           <CalendarDays size={16} />
-          <select
-            value={period}
-            onChange={(event) => setPeriod(event.target.value)}
-            className="cursor-pointer border-0 bg-transparent text-[11px] text-slate-600 outline-none"
-          >
-            {periods.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
+          <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+          <DateFilter value={dateFilter} onChange={setDateFilter} />
         </div>
 
         <span className="text-[11px] text-slate-400">

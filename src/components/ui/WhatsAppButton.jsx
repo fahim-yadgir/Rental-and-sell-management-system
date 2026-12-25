@@ -1,6 +1,7 @@
 import { MessageCircle } from "lucide-react";
 import { useStored } from "../../data/store";
 import { defaultSettings, initialStaff } from "../../data/sampleData";
+import { planHasExtras } from "../../utils/permissions";
 import { useAuth } from "../../context/AuthContext";
 
 // Opens WhatsApp with the message typed in. The user presses Send there.
@@ -14,7 +15,7 @@ export default function WhatsAppButton({ phone, option, message = "Hello,", labe
   let number = String(phone ?? "").replace(/\D/g, "").replace(/^0+/, "");
   if (number.length === 10) number = `91${number}`; // Indian mobile without country code
 
-  if ((option && whatsapp?.[option] === false) || number.length < 11) return null;
+  if (!planHasExtras() || (option && whatsapp?.[option] === false) || number.length < 11) return null;
 
   // Signed by whoever is logged in: their login number, else the saved one
   const member = user?.role === "staff" ? staff.find((s) => s.email?.toLowerCase() === user.email.toLowerCase()) : null;
