@@ -559,6 +559,11 @@ export default function Staff() {
 
             <fieldset className="flex flex-col gap-2 text-xs text-slate-700">
               <legend className="mb-2 font-semibold">Permissions</legend>
+              {plan === "Basic" && (
+                <p className="text-amber-700">
+                  Alerts need the Plus or Pro plan. Staff will not see them on Basic.
+                </p>
+              )}
               {STAFF_SCREENS.map(({ key, label, actions }) => (
                 <div key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <strong className="w-20">{label}</strong>

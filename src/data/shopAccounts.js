@@ -1,4 +1,5 @@
 import { defaultSettings } from "./sampleData";
+import { initialSubscriptions } from "./plans";
 
 const read = (key, fallback) => {
   try {
@@ -30,8 +31,8 @@ const same = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").
 
 // Gives the shop its assigned plan if it has no subscription yet
 function addSubscription(record) {
-  const list = read("rentsell:subscriptions", null);
-  if (!list || !record.plan || list.some((item) => same(item.shop, record.shop))) return;
+  const list = read("rentsell:subscriptions", [...initialSubscriptions]);
+  if (!record.plan || list.some((item) => item.status !== "Requested" && same(item.shop, record.shop))) return;
   list.push({
     id: `SUB${Date.now()}`, shop: record.shop, owner: record.owner, plan: record.plan,
     billingCycle: "Monthly", amount: 0, status: "Active", paymentStatus: "Pending",

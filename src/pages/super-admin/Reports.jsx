@@ -29,43 +29,16 @@ import {
   rowClass,
   tdClass,
 } from "../../components/ui/common";
+import { useStored } from "../../data/store";
+import { initialSubscriptions } from "../../data/plans";
+import { initialTransactions } from "./Revenue";
+import { initialShops } from "./Shops";
+import { initialOwners } from "./Owners";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 
-const initialTransactions = [
-  { id: "TXN-1001", shop: "Tech World", owner: "Rahul Sharma", plan: "Pro", amount: 4999, method: "UPI", date: "2026-12-18", status: "Successful" },
-  { id: "TXN-1002", shop: "Modern Furniture", owner: "Amit Patil", plan: "Plus", amount: 2499, method: "Card", date: "2026-12-17", status: "Successful" },
-  { id: "TXN-1003", shop: "Camera House", owner: "Sameer Khan", plan: "Basic", amount: 999, method: "Cash", date: "2026-12-16", status: "Pending" },
-  { id: "TXN-1004", shop: "Tool Rental Hub", owner: "Vijay More", plan: "Pro", amount: 4999, method: "Bank Transfer", date: "2026-12-15", status: "Successful" },
-  { id: "TXN-1005", shop: "Event Solutions", owner: "Rohit Joshi", plan: "Plus", amount: 2499, method: "UPI", date: "2026-12-14", status: "Failed" },
-  { id: "TXN-1006", shop: "City Electronics", owner: "Sahil Shaikh", plan: "Basic", amount: 999, method: "Cash", date: "2026-12-12", status: "Successful" },
-  { id: "TXN-1007", shop: "Royal Decor", owner: "Nikhil Desai", plan: "Pro", amount: 4999, method: "Card", date: "2026-12-10", status: "Successful" },
-  { id: "TXN-1008", shop: "Furniture Point", owner: "Akash Jadhav", plan: "Plus", amount: 2499, method: "Online", date: "2026-12-08", status: "Pending" },
-];
-
-const monthlyData = [
-  { month: "Jan", revenue: 18000 },
-  { month: "Feb", revenue: 22000 },
-  { month: "Mar", revenue: 19500 },
-  { month: "Apr", revenue: 28000 },
-  { month: "May", revenue: 25000 },
-  { month: "Jun", revenue: 32000 },
-  { month: "Jul", revenue: 30000 },
-  { month: "Aug", revenue: 38000 },
-  { month: "Sep", revenue: 35000 },
-  { month: "Oct", revenue: 42000 },
-  { month: "Nov", revenue: 46000 },
-  { month: "Dec", revenue: 52000 },
-];
-
-const yAxisLabels = ["₹60k", "₹45k", "₹30k", "₹15k", "₹0"];
-
-const plans = [
-  { name: "Basic", shops: 42, dot: "bg-amber-500" },
-  { name: "Plus", shops: 31, dot: "bg-blue-500" },
-  { name: "Pro", shops: 23, dot: "bg-green-500" },
-];
-
+const planDots = ["bg-amber-500", "bg-blue-500", "bg-green-500", "bg-slate-500"];
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const transactionHeadings = [
   "Transaction ID",
@@ -94,7 +67,10 @@ const formatCurrency = (amount) =>
 const sumAmount = (list) => list.reduce((sum, item) => sum + item.amount, 0);
 
 export default function Reports() {
-  const [transactions] = useState(initialTransactions);
+  const [transactions] = useStored("platformTransactions", initialTransactions);
+  const [shops] = useStored("shops", initialShops);
+  const [owners] = useStored("owners", initialOwners);
+  const [subscriptions] = useStored("subscriptions", initialSubscriptions);
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -159,9 +135,25 @@ export default function Reports() {
     setStatusFilter("All");
   };
 
-  const maxRevenue = Math.max(...monthlyData.map((item) => item.revenue));
+  const year = String(new Date().getFullYear());
+  const monthlyData = monthNames.map((month, index) => {
+    const prefix = `${year}-${String(index + 1).padStart(2, "0")}`;
+    return {
+      month,
+      revenue: sumAmount(transactions.filter((t) => t.status === "Successful" && t.date.startsWith(prefix))),
+    };
+  });
+  const maxRevenue = Math.max(1, ...monthlyData.map((item) => item.revenue));
   const yearRevenue = monthlyData.reduce((sum, item) => sum + item.revenue, 0);
-  const totalPlanShops = plans.reduce((sum, plan) => sum + plan.shops, 0);
+  const yAxisLabels = [1, 0.75, 0.5, 0.25, 0].map((step) => formatCurrency(maxRevenue * step));
+
+  const activeSubscriptions = subscriptions.filter((item) => item.status === "Active");
+  const plans = [...new Set(activeSubscriptions.map((item) => item.plan))].map((name, index) => ({
+    name,
+    shops: activeSubscriptions.filter((item) => item.plan === name).length,
+    dot: planDots[index % planDots.length],
+  }));
+  const totalPlanShops = activeSubscriptions.length || 1;
 
   return (
     <div className={pageStack}>
@@ -187,7 +179,7 @@ export default function Reports() {
         </div>
 
         <span className="text-[11px] text-slate-400">
-          Showing illustrative demo data
+          Based on records saved in this browser
         </span>
       </div>
 
@@ -210,22 +202,19 @@ export default function Reports() {
           icon={Store}
           tone="blue"
           label="Registered Shops"
-          value="128"
-          hint="Demo platform figure"
+          value={shops.length}
         />
         <SummaryCard
           icon={Users}
           tone="green"
           label="Registered Owners"
-          value="124"
-          hint="Demo platform figure"
+          value={owners.length}
         />
         <SummaryCard
           icon={CreditCard}
           tone="slate"
           label="Active Subscriptions"
-          value="96"
-          hint="Demo platform figure"
+          value={activeSubscriptions.length}
         />
       </SummaryGrid>
 
@@ -234,7 +223,7 @@ export default function Reports() {
       <section className={panelClass}>
         <PanelHeading
           title="Revenue Overview"
-          subtitle="Illustrative monthly platform revenue"
+          subtitle={`Successful payments in ${year}`}
           badge={formatCurrency(yearRevenue)}
         />
 
@@ -312,7 +301,7 @@ export default function Reports() {
         <section className={panelClass}>
           <PanelHeading
             title="Subscription Plans"
-            subtitle="Illustrative plan distribution"
+            subtitle="Active subscriptions by plan"
           >
             <CreditCard size={18} className="text-blue-600" />
           </PanelHeading>

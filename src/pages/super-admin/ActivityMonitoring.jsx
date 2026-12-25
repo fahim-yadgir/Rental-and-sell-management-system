@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useStored } from "../../data/store";
 import {
   Activity,
   Download,
@@ -28,118 +29,10 @@ import {
   iconButtonHover,
 } from "../../components/ui/common";
 
-const initialActivities = [
-  {
-    id: "ACT-1001",
-    user: "Rahul Sharma",
-    email: "rahul@example.com",
-    role: "Owner",
-    shop: "Sharma Electronics",
-    module: "Products",
-    action: "Created a new product",
-    description: "Added Samsung Galaxy S25 to product inventory.",
-    status: "Success",
-    date: "2026-12-20",
-    time: "10:30 AM",
-    ip: "192.168.1.10",
-  },
-  {
-    id: "ACT-1002",
-    user: "Amit Patil",
-    email: "amit@example.com",
-    role: "Staff",
-    shop: "Patil Rentals",
-    module: "Rentals",
-    action: "Created rental",
-    description: "Created a new equipment rental record.",
-    status: "Success",
-    date: "2026-12-20",
-    time: "11:15 AM",
-    ip: "192.168.1.15",
-  },
-  {
-    id: "ACT-1003",
-    user: "Sneha Joshi",
-    email: "sneha@example.com",
-    role: "Owner",
-    shop: "Joshi Furniture",
-    module: "Billing",
-    action: "Payment failed",
-    description: "Payment transaction could not be completed.",
-    status: "Failed",
-    date: "2026-12-19",
-    time: "02:45 PM",
-    ip: "192.168.1.20",
-  },
-  {
-    id: "ACT-1004",
-    user: "Admin User",
-    email: "admin@example.com",
-    role: "Super Admin",
-    shop: "Platform",
-    module: "Shops",
-    action: "Shop suspended",
-    description: "A shop account was temporarily suspended.",
-    status: "Warning",
-    date: "2026-12-19",
-    time: "04:20 PM",
-    ip: "192.168.1.25",
-  },
-  {
-    id: "ACT-1005",
-    user: "Vikram Desai",
-    email: "vikram@example.com",
-    role: "Owner",
-    shop: "Desai Tools",
-    module: "Authentication",
-    action: "Login successful",
-    description: "Owner logged into the platform.",
-    status: "Success",
-    date: "2026-12-18",
-    time: "09:10 AM",
-    ip: "192.168.1.30",
-  },
-  {
-    id: "ACT-1006",
-    user: "Priya More",
-    email: "priya@example.com",
-    role: "Staff",
-    shop: "More Events",
-    module: "Customers",
-    action: "Updated customer",
-    description: "Customer contact information was updated.",
-    status: "Success",
-    date: "2026-12-18",
-    time: "01:30 PM",
-    ip: "192.168.1.35",
-  },
-  {
-    id: "ACT-1007",
-    user: "Rohan Kulkarni",
-    email: "rohan@example.com",
-    role: "Owner",
-    shop: "RK Electronics",
-    module: "Authentication",
-    action: "Login failed",
-    description: "Invalid login credentials were entered.",
-    status: "Failed",
-    date: "2026-12-17",
-    time: "08:40 PM",
-    ip: "192.168.1.40",
-  },
-];
+const noActivities = [];
 
 const statusOptions = ["Success", "Failed", "Warning"];
 const roleOptions = ["Super Admin", "Owner", "Staff"];
-const moduleOptions = [
-  "Products",
-  "Rentals",
-  "Billing",
-  "Shops",
-  "Authentication",
-  "Customers",
-];
-
 const tableHeadings = [
   "Activity ID",
   "User",
@@ -194,7 +87,8 @@ function FilterSelect({ value, onChange, allLabel, options }) {
 /* ---------- Page ---------- */
 
 export default function ActivityMonitoring() {
-  const [activities] = useState(initialActivities);
+  const [activities] = useStored("platformActivity", noActivities);
+  const moduleOptions = [...new Set(activities.map((item) => item.module))];
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [roleFilter, setRoleFilter] = useState("All");
@@ -239,7 +133,6 @@ export default function ActivityMonitoring() {
       "Status",
       "Date",
       "Time",
-      "IP Address",
     ];
 
     const rows = filteredActivities.map((item) => [
@@ -253,7 +146,6 @@ export default function ActivityMonitoring() {
       item.status,
       item.date,
       item.time,
-      item.ip,
     ]);
 
     const csvContent = [headers, ...rows]
@@ -290,7 +182,6 @@ export default function ActivityMonitoring() {
         ["Action", selectedActivity.action],
         ["Date", selectedActivity.date],
         ["Time", selectedActivity.time],
-        ["IP Address", selectedActivity.ip],
       ]
     : [];
 
@@ -343,7 +234,6 @@ export default function ActivityMonitoring() {
         <PanelHeading
           title="Platform Activity Logs"
           subtitle={`Showing ${filteredActivities.length} of ${activities.length} records`}
-          badge="Demo Data"
         />
 
         <div className={toolbarClass}>

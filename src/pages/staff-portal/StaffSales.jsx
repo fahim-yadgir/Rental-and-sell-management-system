@@ -2,7 +2,6 @@ import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { saleMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
-import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Receipt,
@@ -124,7 +123,6 @@ export default function StaffSales() {
     unitsOn(editing, p.id);
   const [settings, setSettings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [filter, setFilter] = useState("all");
 
   const [showCreate, setShowCreate] = useState(false);
@@ -229,18 +227,17 @@ export default function StaffSales() {
 
       const matchesFilter = filter === "all" || sale.status === filter;
 
-      return matchesSearch && matchesFilter && inDateRange(sale.date, dateFilter);
+      return matchesSearch && matchesFilter;
     });
-  }, [sales, search, filter, dateFilter]);
+  }, [sales, search, filter]);
 
   // Cancelled invoices do not count towards totals.
-  const datedSales = sales.filter((sale) => inDateRange(sale.date, dateFilter));
-  const liveSales = datedSales.filter((sale) => sale.status !== "cancelled");
+  const liveSales = sales.filter((sale) => sale.status !== "cancelled");
 
   const totalBilled = liveSales.reduce((sum, sale) => sum + sale.total, 0);
   const totalCollected = liveSales.reduce((sum, sale) => sum + sale.paid, 0);
   const totalDue = round2(totalBilled - totalCollected);
-  const paidCount = datedSales.filter((sale) => sale.status === "paid").length;
+  const paidCount = sales.filter((sale) => sale.status === "paid").length;
 
   /* ---------- form items ---------- */
 
@@ -719,8 +716,6 @@ export default function StaffSales() {
           </button>
         )}
       </PageHeader>
-
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
 
       {/* SALES TABLE */}
 

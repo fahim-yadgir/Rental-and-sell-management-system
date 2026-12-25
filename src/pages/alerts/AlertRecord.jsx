@@ -1,4 +1,5 @@
 import { DetailRows } from "../../components/ui/common";
+import { useAuth } from "../../context/AuthContext";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useStored } from "../../data/store";
 import { initialCustomers, initialPayments, initialProducts, initialRentals, initialSales } from "../../data/sampleData";
@@ -7,6 +8,7 @@ const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 // Everything about the sale, rental or product that a notification points to
 export default function AlertRecord({ reference }) {
+  const { isStaff } = useAuth();
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [sales] = useStored("sales", initialSales);
   const [rentals] = useStored("rentals", initialRentals);
@@ -25,10 +27,10 @@ export default function AlertRecord({ reference }) {
           ["Product Type", product.type],
           ["Quantity Left", product.quantity],
           ["Minimum Stock", product.minStock],
-          ["Purchase Price", money(product.purchasePrice)],
+          !isStaff && ["Purchase Price", money(product.purchasePrice)],
           ["Selling Price", money(product.sellingPrice)],
           ["Rental Price", money(product.rentalPrice)],
-        ]}
+        ].filter(Boolean)}
       />
     );
   }

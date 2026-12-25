@@ -43,7 +43,7 @@ import { useStored } from "../../data/store";
 import { defaultSettings, initialStaff } from "../../data/sampleData";
 import { getCurrentPlan, getStaffLimit } from "../../utils/permissions";
 
-const initialOwners = [
+export const initialOwners = [
   {
     id: "OWN-1001",
     name: "Rahul Sharma",

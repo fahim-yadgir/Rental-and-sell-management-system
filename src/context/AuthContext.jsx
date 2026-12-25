@@ -6,9 +6,10 @@ import {
 } from "react";
 
 import { getStored, useStored } from "../data/store";
-import { initialStaff } from "../data/sampleData";
+import { initialStaff, defaultSettings } from "../data/sampleData";
 import { hashPassword } from "../data/staffAuth";
 import { openOwnerShop, findStaff } from "../data/shopAccounts";
+import { logActivity } from "../data/activityLog";
 
 const AuthContext = createContext(null);
 
@@ -79,6 +80,14 @@ export function AuthProvider({ children }) {
     );
     localStorage.setItem(LAST_ROLE_KEY, role);
 
+    logActivity({
+      user: loggedInUser.name,
+      email: loggedInUser.email,
+      role: role === "owner" ? "Owner" : "Super Admin",
+      shop: role === "owner" ? getStored("settings", defaultSettings).business.name : "Platform",
+      action: "Signed in",
+    });
+
     setUser(loggedInUser);
 
     return {
@@ -101,17 +110,22 @@ export function AuthProvider({ children }) {
     const other = first ? null : findStaff(wanted);
     const member = first ?? other?.member;
 
+    const fail = (message) => {
+      logActivity({ user: member?.name, email: wanted, role: "Staff", action: "Sign in failed", status: "Failed" });
+      return { success: false, message };
+    };
+
     if (!member) {
-      return { success: false, message: "No staff account found with this email. Ask your shop owner to add you." };
+      return fail("No staff account found with this email. Ask your shop owner to add you.");
     }
     if (!member.passwordHash) {
-      return { success: false, message: "No password is set for this account. Ask your shop owner to set one." };
+      return fail("No password is set for this account. Ask your shop owner to set one.");
     }
     if ((await hashPassword(password)) !== member.passwordHash) {
-      return { success: false, message: "Incorrect password." };
+      return fail("Incorrect password.");
     }
     if (member.status !== "Active") {
-      return { success: false, message: "This account is inactive. Contact your shop owner." };
+      return fail("This account is inactive. Contact your shop owner.");
     }
 
     const staffUser = {
@@ -128,6 +142,13 @@ export function AuthProvider({ children }) {
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(staffUser));
     localStorage.setItem(LAST_ROLE_KEY, "staff");
+    logActivity({
+      user: staffUser.name,
+      email: staffUser.email,
+      role: "Staff",
+      shop: getStored("settings", defaultSettings).business.name,
+      action: "Signed in",
+    });
     setUser(staffUser);
 
     return { success: true, user: staffUser };

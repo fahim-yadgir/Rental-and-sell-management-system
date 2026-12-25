@@ -13,8 +13,6 @@ import StaffLogin from "./pages/auth/StaffLogin";
 const StaffDashboard = lazy(() => import("./pages/staff-portal/StaffDashboard"));
 const StaffSales = lazy(() => import("./pages/staff-portal/StaffSales"));
 const StaffRentals = lazy(() => import("./pages/staff-portal/StaffRentals"));
-const StaffProducts = lazy(() => import("./pages/staff-portal/StaffProducts"));
-const StaffAlerts = lazy(() => import("./pages/staff-portal/StaffAlerts"));
 const Automation = lazy(() => import("./pages/whatsapp/Automation"));
 const Wallet = lazy(() => import("./pages/whatsapp/Wallet"));
 const WhatsAppAdmin = lazy(() => import("./pages/super-admin/WhatsAppAdmin"));
@@ -49,7 +47,7 @@ const SUPER_ADMIN = ["super-admin"];
 const routes = [
   // Owner / Staff
   { path: "dashboard", element: <RoleDashboard />, roles: OWNER_STAFF },
-  { path: "products", element: <ByRole module="products" owner={<Products />} staff={<StaffProducts />} />, roles: OWNER_STAFF },
+  { path: "products", element: <ByRole module="products" owner={<Products />} staff={<Products />} />, roles: OWNER_STAFF },
   { path: "sales", element: <ByRole module="sales" owner={<Sales />} staff={<StaffSales />} />, roles: OWNER_STAFF },
   { path: "rentals", element: <ByRole module="rentals" owner={<Rentals />} staff={<StaffRentals />} />, roles: OWNER_STAFF },
   { path: "spending", element: <Spending />, roles: OWNER },
@@ -61,7 +59,7 @@ const routes = [
   { path: "rental-billing", element: <Navigate to="/rentals" replace />, roles: OWNER_STAFF },
   { path: "expenses", element: <Navigate to="/spending?tab=expenses" replace />, roles: OWNER },
   { path: "payments", element: <Payments />, roles: OWNER },
-  { path: "alerts", element: <PlusOnly><ByRole module="notifications" owner={<Alerts />} staff={<StaffAlerts />} /></PlusOnly>, roles: OWNER_STAFF },
+  { path: "alerts", element: <PlusOnly><ByRole module="notifications" owner={<Alerts />} staff={<Alerts />} /></PlusOnly>, roles: OWNER_STAFF },
   { path: "reports", element: <Reports />, roles: OWNER },
 
   // Owner only

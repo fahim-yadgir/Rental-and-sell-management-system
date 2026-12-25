@@ -32,7 +32,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useStored } from "../../data/store";
 import { initialSubscriptions } from "../../data/plans";
 import { useCan } from "../../data/useCan";
-import { moduleForPath, planHasExtras } from "../../utils/permissions";
+import { getSubscription, moduleForPath, planHasExtras } from "../../utils/permissions";
 import { getNavigationByRole } from "../../data/navigation";
 
 const iconMap = {
@@ -82,6 +82,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
       : getNavigationByRole(role);
 
   useStored("subscriptions", initialSubscriptions); // redraw when the plan changes
+  const subscription = getSubscription();
   const menu = planHasExtras()
     ? navigation
     : navigation.map((group) => ({
@@ -130,6 +131,23 @@ const Sidebar = ({ user, isOpen, onClose }) => {
             </span>
           </div>
         </div>
+
+        {role === "owner" && (
+          <NavLink
+            to="/settings?section=subscription"
+            onClick={onClose}
+            className="mx-3 mt-3 flex items-center gap-2.5 rounded-[7px] border border-blue-200 bg-blue-50 px-3 py-2 no-underline"
+          >
+            <Crown size={17} className="shrink-0 text-blue-600" />
+            <span className="flex min-w-0 flex-col">
+              <strong className="text-xs text-slate-800">{subscription?.plan ?? "Basic"} plan</strong>
+              <span className="text-[10px] text-slate-500">
+                {subscription?.status === "Trial" ? "Free trial" : subscription ? "Current plan" : "No active subscription"}
+                {subscription?.expiryDate && ` · till ${subscription.expiryDate}`}
+              </span>
+            </span>
+          </NavLink>
+        )}
 
         <nav className="flex-1 overflow-y-auto px-3 py-3.5">
           {menu.map((group, groupIndex) => (

@@ -45,6 +45,9 @@ export default function OwnerPlans({ business, showToast }) {
         <div key={plan.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3">
           <span className="text-sm text-slate-800">
             <strong>{plan.name}</strong> · {plan.price ? `₹${plan.price} / ${plan.billingCycle}` : "Custom price"}
+            {current?.plan === plan.name && (
+              <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-semibold text-green-700">Current plan</span>
+            )}
           </span>
           <span className="flex gap-2">
             {mine.every((s) => s.status === "Requested") && (
@@ -53,10 +56,10 @@ export default function OwnerPlans({ business, showToast }) {
                 Start free trial
               </button>
             )}
-            <button type="button" className={btnPrimary} onClick={() =>
+            {current?.plan !== plan.name && <button type="button" className={btnPrimary} onClick={() =>
               add(plan, { status: "Requested", amount: plan.price, paymentStatus: "Pending", startDate: "", expiryDate: "" }, "Request sent to Super Admin.")}>
               Request plan
-            </button>
+            </button>}
           </span>
         </div>
       ))}

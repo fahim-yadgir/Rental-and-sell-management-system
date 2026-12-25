@@ -72,24 +72,18 @@ export default function Alerts() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const visibleCategoryOptions = isStaff ? ["Rental", "Inventory", "Payment"] : categoryOptions;
+  const unreadCount = alerts.filter((alert) => !alert.read).length;
 
-  const visibleAlerts = isStaff
-    ? alerts.filter((alert) => ["Inventory", "Rental", "Payment"].includes(alert.category))
-    : alerts;
-
-  const unreadCount = visibleAlerts.filter((alert) => !alert.read).length;
-
-  const highPriorityCount = visibleAlerts.filter(
+  const highPriorityCount = alerts.filter(
     (alert) => alert.priority === "High" && !alert.read
   ).length;
 
-  const rentalCount = visibleAlerts.filter(
+  const rentalCount = alerts.filter(
     (alert) => alert.category === "Rental"
   ).length;
 
   const filteredAlerts = useMemo(() => {
-    return visibleAlerts.filter((alert) => {
+    return alerts.filter((alert) => {
       const query = search.toLowerCase();
 
       const matchesSearch =
@@ -108,7 +102,7 @@ export default function Alerts() {
 
       return matchesSearch && matchesCategory && matchesStatus;
     });
-  }, [visibleAlerts, search, categoryFilter, statusFilter]);
+  }, [alerts, search, categoryFilter, statusFilter]);
 
   const markAsRead = (id) => {
     setAlerts((previous) =>
@@ -272,7 +266,7 @@ export default function Alerts() {
               >
                 <option value="all">All Categories</option>
 
-                {visibleCategoryOptions.map((category) => (
+                {categoryOptions.map((category) => (
                   <option key={category} value={category}>
                     {category}
                   </option>
@@ -386,7 +380,7 @@ export default function Alerts() {
         </div>
 
         <div className={footerClass}>
-          Showing {filteredAlerts.length} of {visibleAlerts.length} notifications
+          Showing {filteredAlerts.length} of {alerts.length} notifications
         </div>
       </section>
 

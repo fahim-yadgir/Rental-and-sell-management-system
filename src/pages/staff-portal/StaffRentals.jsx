@@ -3,8 +3,6 @@ import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
 import { useMemo, useState } from "react";
-import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
-import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
   Plus,
@@ -194,13 +192,11 @@ export default function StaffRentals() {
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [customers] = useStored("customers", initialCustomers);
   const [editingId, setEditingId] = useState(null);
-  const [payments, setPayments] = useStored("payments", initialPayments);
+  const [, setPayments] = useStored("payments", initialPayments);
   const editing = rentals.find((r) => r.id === editingId) || null;
   const rentable = products.filter((p) => p.type !== "Sell");
   const [settings] = useStored("settings", defaultSettings);
   const [search, setSearch] = useState("");
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
-  const [methodFilter, setMethodFilter] = useState("all");
   const [filter, setFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   // Narrows the Active list to rentals due within a number of days
@@ -291,27 +287,22 @@ export default function StaffRentals() {
         limit === "" ||
         daysBetween(today, rental.returnDate) <= Number(limit);
 
-      return matchesSearch && matchesFilter && matchesPayment && matchesDue && inDateRange(rental.date, dateFilter);
+      return matchesSearch && matchesFilter && matchesPayment && matchesDue;
     });
-  }, [list, search, filter, paymentFilter, dueWithin, customDays, today, dateFilter]);
-
-  const datedList = list.filter((rental) => inDateRange(rental.date, dateFilter));
+  }, [list, search, filter, paymentFilter, dueWithin, customDays, today]);
 
   const countOf = (key) =>
     key === "all"
-      ? datedList.length
-      : datedList.filter((rental) => rental.booking.key === key).length;
+      ? list.length
+      : list.filter((rental) => rental.booking.key === key).length;
 
   const activeCount = countOf("active");
   const overdueCount = countOf("overdue");
   const rentalRevenue = round2(
-    methodFilter === "all"
-      ? datedList.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
-      : payments.filter((payment) => datedList.some((rental) => rental.id === payment.reference) && payment.type === "Customer Payment" && payment.status === "Completed" && payment.method === methodFilter)
-          .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+    list.reduce((sum, rental) => sum + (rental.cancelled ? 0 : rental.total - rental.deposit), 0)
   );
   const outstanding = round2(
-    datedList.reduce((sum, rental) => sum + rental.balance, 0)
+    list.reduce((sum, rental) => sum + rental.balance, 0)
   );
 
   /* ---------- form items ---------- */
@@ -905,11 +896,6 @@ export default function StaffRentals() {
           </button>
         )}
       </PageHeader>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <DateFilter value={dateFilter} onChange={setDateFilter} />
-        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
-      </div>
 
       {/* RENTAL LIST */}
 

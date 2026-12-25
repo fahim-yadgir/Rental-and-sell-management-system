@@ -1,38 +1,20 @@
-# Rent & Sell SaaS — Frontend Foundation
+# Rent & Sell SaaS (frontend)
 
-First frontend batch for an industry-independent rental and sales management SaaS.
+Rental and sales management for shops, with Super Admin, Owner and Staff roles.
 
 ## Stack
-- React + Vite
-- React Router
-- Lucide React
-- Plain CSS with the Steel & Brass theme
+React 18, Vite, React Router, Tailwind CSS v4, Lucide icons.
 
-## Run locally
+## Run
 ```bash
 npm install
 npm run dev
 ```
 
-## Demo access
-The login page currently provides demo role selection:
-- Super Admin
-- Owner
-- Staff
+## Sign in
+- `/login`: Super Admin or Owner (demo: any email and password)
+- `/staff-login`: Staff account created by the owner on the Staff page
 
-Choose a role and enter any non-empty email and password. This is only a frontend preview. It is **not real authentication** and must be replaced with secure backend authentication before production.
-
-## Included in this batch
-- Responsive application shell
-- Role-aware sidebar navigation
-- Topbar with search, notifications and profile menu
-- Demo login and logout
-- Dashboard with sample metrics and recent activity
-- Route guards for the three demo roles
-- Starter pages for the main modules
-
-## Next batch
-Implement Products & Inventory, including product categories, brands, custom fields, product types (Sell / Rent / Both), stock availability and stock movement history.
-
-## Important architecture note
-The product is multi-tenant. Each shop's data must be isolated by a server-verified `shop_id` in the backend. Never trust a client-provided shop ID for authorization.
+## Before production
+All data and checks live in the browser (`localStorage`). A backend must handle
+authentication, plan limits, permissions and per-shop data isolation.

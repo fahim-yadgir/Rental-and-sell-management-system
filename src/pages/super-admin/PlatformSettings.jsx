@@ -245,9 +245,8 @@ export default function PlatformSettings() {
   };
 
   const handleSave = () => {
-    // Frontend demonstration only.
-    // Connect this action to your backend settings API later.
-    setSavedMessage("Settings saved in this session.");
+    // Every change is already stored by useStored; this confirms it to the user
+    setSavedMessage("Settings saved in this browser.");
   };
 
   const handleReset = () => {

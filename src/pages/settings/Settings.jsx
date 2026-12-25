@@ -1,6 +1,7 @@
 import AlertsPanel from "../../components/ui/AlertsPanel";
 import { askConfirm } from "../../components/ui/Confirm";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Store,
   FileText,
@@ -58,7 +59,13 @@ export default function Settings() {
     clearSampleData();
     window.alert("Sample data removed.");
   };
-  const [activeSection, setActiveSection] = useState("business");
+  const [params] = useSearchParams();
+  const wanted = params.get("section");
+  const [activeSection, setActiveSection] = useState(wanted || "business");
+  // The plan card in the sidebar links straight to a section
+  useEffect(() => {
+    if (wanted) setActiveSection(wanted);
+  }, [wanted]);
   const [settings, setSettings] = useStored("settings", defaultSettings);
   const [toast, setToast] = useState("");
   useStored("subscriptions", initialSubscriptions); // redraw when the plan changes

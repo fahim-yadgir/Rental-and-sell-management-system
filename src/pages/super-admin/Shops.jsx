@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStored } from "../../data/store";
+import { assignPlan, planOf } from "../../data/assignPlan";
 import { defaultSettings } from "../../data/sampleData";
 import { initialSubscriptions } from "../../data/plans";
 import { getCurrentPlan } from "../../utils/permissions";
@@ -147,10 +148,14 @@ const planTone = { Basic: "slate", Plus: "blue", Pro: "green", Business: "amber"
 const statusTone = { Active: "green", Pending: "amber", Suspended: "red" };
 
 export default function Shops() {
-  const [shops, setShops] = useStored("shops", initialShops);
+  const [savedShops, setShops] = useStored("shops", initialShops);
   const [settings] = useStored("settings", defaultSettings);
 
-  const [subscriptions] = useStored("subscriptions", initialSubscriptions);
+  const [subscriptions, setSubscriptions] = useStored("subscriptions", initialSubscriptions);
+  const shops = useMemo(
+    () => savedShops.map((shop) => ({ ...shop, plan: planOf(subscriptions, shop.name, shop.plan) })),
+    [savedShops, subscriptions]
+  );
 
   // Add shops that have a subscription, and the owner's shop from Settings
   useEffect(() => {
@@ -275,6 +280,11 @@ export default function Shops() {
 
       setShops((previous) => [newShop, ...previous]);
     }
+
+    const oldShop = shops.find((shop) => shop.id === editingId)?.name;
+    setSubscriptions((previous) =>
+      assignPlan(previous, { shop: values.name, oldShop, owner: values.owner, plan: values.plan })
+    );
 
     closeModal();
   };

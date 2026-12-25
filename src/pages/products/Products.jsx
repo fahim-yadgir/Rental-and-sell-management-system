@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 
 import {
   btnPrimary,
@@ -196,6 +197,7 @@ function Field({ label, required = false, full = false, children }) {
 }
 
 export default function Products() {
+  const { isStaff } = useAuth(); // staff can only view
   const [products, setProducts] = useStored("products", initialProducts, STORAGE_KEY);
   const [rentals] = useStored("rentals", initialRentals);
   const [search, setSearch] = useState("");
@@ -408,6 +410,7 @@ export default function Products() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {!isStaff && (<>
           <button
             className={btnSecondary}
             onClick={() => downloadCSV(filteredProducts)}
@@ -419,6 +422,7 @@ export default function Products() {
             <Plus size={17} />
             Add Product
           </button>
+          </>)}
         </div>
       </div>
 
@@ -650,6 +654,7 @@ export default function Products() {
 
                     <td className={tdClass}>
                       <div className="flex items-center gap-[5px]">
+                        {!isStaff && (<>
                         <button
                           className={`${rowAction} hover:bg-blue-50 hover:text-blue-600`}
                           title="Edit product"
@@ -664,6 +669,7 @@ export default function Products() {
                         >
                           <Trash2 size={15} />
                         </button>
+                        </>)}
                       </div>
                     </td>
                   </tr>
