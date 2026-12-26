@@ -1,3 +1,6 @@
+import { currency, round2, escapeHtml } from "../../utils/format";
+import { useAuth } from "../../context/AuthContext";
+import { useCan } from "../../data/useCan";
 import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
@@ -68,24 +71,8 @@ const emptyForm = () => ({
   paid: 0,
 });
 
-const currency = (amount) =>
-  `₹${Number(amount || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-
-const round2 = (value) =>
-  Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-
 const formatDate = (date) =>
   date ? new Date(`${date}T00:00:00`).toLocaleDateString("en-IN") : "—";
-
-const escapeHtml = (value) =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 const statusFor = (total, paid) =>
   paid >= total ? "paid" : paid > 0 ? "partial" : "pending";
@@ -101,6 +88,11 @@ const statusTone = {
 };
 
 export default function Sales() {
+  // One page for owner and staff: staff are limited by their permissions
+  const isOwner = useAuth().user?.role !== "staff";
+  const can = useCan();
+  const mayCreate = can("sales", "create");
+  const mayCollect = can("sales", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [sales, setSales] = useStored("sales", initialSales);
@@ -326,6 +318,10 @@ export default function Sales() {
 
   const createSale = async (event) => {
     event.preventDefault();
+    if (!mayCreate || (!mayCollect && Number(form.paid) > 0)) {
+      notify("You do not have permission for this.");
+      return;
+    }
 
     if (!form.customer.trim() || !form.phone.trim()) {
       notify("Customer name and phone are required.");
@@ -445,7 +441,7 @@ export default function Sales() {
       ...previous,
       invoice: { ...previous.invoice, nextNumber: String(number + 1) },
     }));
-    const firstPayment = { party: newSale.customer, reference: newSale.id, transactionType: "Sales", date: newSale.date };
+    const firstPayment = { party: newSale.customer, phone: newSale.phone, reference: newSale.id, transactionType: "Sales", date: newSale.date };
     if (split) {
       addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
       addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
@@ -496,7 +492,7 @@ export default function Sales() {
       })
     );
 
-    const entry = { party: selectedSale.customer, reference: selectedSale.id, transactionType: "Sales" };
+    const entry = { party: selectedSale.customer, phone: selectedSale.phone, reference: selectedSale.id, transactionType: "Sales" };
     if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
       addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
@@ -695,7 +691,7 @@ export default function Sales() {
     : 0;
 
   const canCollect =
-    selectedSale && selectedSale.status !== "cancelled" && selectedBalance > 0;
+    mayCollect && selectedSale && selectedSale.status !== "cancelled" && selectedBalance > 0;
 
   return (
     <div className={pageStack}>
@@ -712,12 +708,16 @@ export default function Sales() {
           Export CSV
         </button>
 
-        <button className={btnPrimary} onClick={openCreate}>
+        {mayCreate && (
+<button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
           Create Sale
         </button>
+)}
       </PageHeader>
 
+      {isOwner && (
+        <>
       <div className="flex flex-wrap items-center gap-3">
         <DateFilter value={dateFilter} onChange={setDateFilter} />
         <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
@@ -755,6 +755,8 @@ export default function Sales() {
           hint="Including cancelled"
         />
       </SummaryGrid>
+        </>
+      )}
 
       {/* SALES TABLE */}
 
@@ -821,7 +823,7 @@ export default function Sales() {
                 {sale.status === "cancelled"
                   ? "—"
                   : currency(round2(sale.total - sale.paid))}
-                {sale.status !== "cancelled" && sale.total - sale.paid > 0.005 && (
+                {mayCollect && sale.status !== "cancelled" && sale.total - sale.paid > 0.005 && (
                     <button
                       type="button"
                       className="ml-2 cursor-pointer rounded-md border-0 bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
@@ -852,7 +854,9 @@ export default function Sales() {
                     View
                   </button>
 
-                  <button
+                  {isOwner && (
+<>
+<button
                     className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
                     title={sale.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
                     disabled={sale.status === "cancelled" || !sale.items.every((item) => item.productId)}
@@ -863,6 +867,8 @@ export default function Sales() {
                   <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteSale(sale)}>
                     <DeleteIcon size={15} />
                   </button>
+</>
+)}
                 </div>
               </td>
             </tr>
@@ -1054,7 +1060,7 @@ export default function Sales() {
                   min="0"
                   value={form.paid}
                   onChange={setField("paid")}
-                  disabled={!!editingId}
+                  disabled={!!editingId || !mayCollect}
                   className={formInput}
                 />
               </FormGroup>
@@ -1187,7 +1193,7 @@ export default function Sales() {
             </div>
           </div>
 
-          <CollectedPayments reference={selectedSale.id} />
+          {isOwner && <CollectedPayments reference={selectedSale.id} />}
           <div className="grid">
             <TotalBox
               rows={[
@@ -1207,7 +1213,7 @@ export default function Sales() {
             />
           </div>
 
-          {canCancel && (
+          {isOwner && canCancel && (
             <button
               type="button"
               onClick={() => cancelSale(selectedSale)}

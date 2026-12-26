@@ -91,3 +91,16 @@ export function findStaff(email) {
   }
   return null;
 }
+// Only owners the super admin has added may sign in (the first setup is open)
+export function ownerProblem(entered) {
+  const email = entered.trim().toLowerCase();
+  const shops = read("rentsell:shops", []);
+  const shop = shops.find((item) => item.email?.toLowerCase() === email);
+  if (shop?.status === "Suspended") return "This shop is suspended. Contact the super admin.";
+  if (shop) return "";
+  const known = [read("rentsell:mainOwner", null), read("rentsell:settings", null)?.business?.email]
+    .filter(Boolean)
+    .map((item) => item.toLowerCase());
+  const open = !known.length && !shops.some((item) => item.email);
+  return open || known.includes(email) ? "" : "This email is not registered. Ask the super admin to add your shop.";
+}

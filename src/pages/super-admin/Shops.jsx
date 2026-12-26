@@ -1,3 +1,4 @@
+import { initialStaff } from "../../data/sampleData";
 import { useEffect, useMemo, useState } from "react";
 import { useStored } from "../../data/store";
 import { assignPlan, planOf } from "../../data/assignPlan";
@@ -157,14 +158,38 @@ export default function Shops() {
     [savedShops, subscriptions]
   );
 
+  // Active staff read from each shop's own list, not a typed-in number
+  const staffCount = (shop) => {
+    const isMain =
+      shop.name.trim().toLowerCase() === settings.business.name.trim().toLowerCase();
+    const prefix = isMain
+      ? "rentsell:"
+      : `rentsell:shop-${String(shop.email).toLowerCase().replace(/[^a-z0-9]/g, "_")}:`;
+    let list = null;
+    try {
+      list = JSON.parse(localStorage.getItem(`${prefix}staff`));
+    } catch {
+      list = null;
+    }
+    // The first shop shows the sample staff until its list is first saved
+    list = list ?? (isMain ? initialStaff : []);
+    return list.filter((member) => member.status === "Active").length;
+  };
+
   // Add shops that have a subscription, and the owner's shop from Settings
   useEffect(() => {
     const { business } = settings;
-    const found = subscriptions.map((item) => ({
-      name: item.shop.trim(),
-      owner: item.owner,
-      plan: item.plan,
-    }));
+    // Owners saved on the earlier Owners page come first, as they have contact details
+    let savedOwners = [];
+    try {
+      savedOwners = JSON.parse(localStorage.getItem("rentsell:owners")) ?? [];
+    } catch {
+      savedOwners = [];
+    }
+    const found = [
+      ...savedOwners.map((o) => ({ name: String(o.shop ?? "").trim(), owner: o.name, email: o.email ?? "", phone: o.phone ?? "", plan: o.plan })),
+      ...subscriptions.map((item) => ({ name: item.shop.trim(), owner: item.owner, plan: item.plan })),
+    ];
     const ownName = business.name.trim();
     if (ownName && ownName !== defaultSettings.business.name) {
       found.push({ name: ownName, owner: business.owner, plan: getCurrentPlan(ownName), email: business.email, phone: business.phone });
@@ -244,6 +269,7 @@ export default function Shops() {
       plan: shop.plan,
       status: shop.status,
       staff: shop.staff,
+      staffLimit: shop.staffLimit ?? "",
     });
     setEditingId(shop.id);
     setModal("form");
@@ -361,7 +387,8 @@ export default function Shops() {
         ["Phone Number", selectedShop.phone],
         ["Business Category", selectedShop.category],
         ["Subscription Plan", selectedShop.plan],
-        ["Staff Members", selectedShop.staff],
+        ["Staff Members", staffCount(selectedShop)],
+        ["Staff Limit", selectedShop.staffLimit || "Plan limit"],
         ["Registration Date", selectedShop.joined],
         ["Current Status", selectedShop.status],
       ]
@@ -485,6 +512,9 @@ export default function Shops() {
                   <span className="text-[11px] text-slate-500">
                     {shop.email}
                   </span>
+                  <span className="block text-[11px] text-slate-500">
+                    {shop.phone || "No phone saved"}
+                  </span>
                 </td>
 
                 <td className={`${tdClass} text-slate-600`}>{shop.category}</td>
@@ -498,7 +528,7 @@ export default function Shops() {
                 <td className={tdClass}>
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                     <Users size={14} className="text-slate-400" />
-                    {shop.staff}
+                    {staffCount(shop)}
                   </span>
                 </td>
 
@@ -645,12 +675,12 @@ export default function Shops() {
               </select>
             </FormGroup>
 
-            <FormGroup label="Staff Count">
+            <FormGroup label="Staff Limit (empty = plan limit)">
               <input
                 type="number"
                 min="0"
-                value={form.staff}
-                onChange={setField("staff")}
+                value={form.staffLimit ?? ""}
+                onChange={setField("staffLimit")}
                 className={formInput}
               />
             </FormGroup>

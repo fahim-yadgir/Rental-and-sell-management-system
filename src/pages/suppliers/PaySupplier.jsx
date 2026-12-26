@@ -1,3 +1,4 @@
+import { round2 } from "../../utils/format";
 import { askConfirm } from "../../components/ui/Confirm";
 import { useState } from "react";
 import { supplierPaymentMessage } from "../../data/messages";
@@ -8,7 +9,6 @@ import { useStored } from "../../data/store";
 import { useAddPayment } from "../../data/shop";
 import { initialPurchases } from "../../data/sampleData";
 
-const round2 = (n) => Math.round(Number(n) * 100) / 100;
 const money = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 const clean = (text) => String(text ?? "").trim().toLowerCase();
 

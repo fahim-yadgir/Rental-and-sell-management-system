@@ -9,6 +9,8 @@ import { getStored, useStored } from "../data/store";
 import { initialStaff, defaultSettings } from "../data/sampleData";
 import { hashPassword } from "../data/staffAuth";
 import { openOwnerShop, findStaff } from "../data/shopAccounts";
+import { isGmail, verifyOtp } from "../data/otp";
+import { ownerProblem } from "../data/shopAccounts";
 import { logActivity } from "../data/activityLog";
 
 const AuthContext = createContext(null);
@@ -34,8 +36,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   // Login
-  const login = ({ email, password, role, phone }) => {
-    if (!email?.trim() || !password?.trim()) {
+  const login = async ({ email, password, otp, role, phone }) => {
+    if (!email?.trim() || (role === "super-admin" && !password)) {
       return {
         success: false,
         message: "Email and password are required.",
@@ -54,6 +56,22 @@ export function AuthProvider({ children }) {
         success: false,
         message: "Invalid account role.",
       };
+    }
+
+    const fail = (message) => ({ success: false, message });
+
+    if (role === "super-admin") {
+      // The first password used here becomes the admin password
+      if (password.length < 8) return fail("Use a password of at least 8 characters.");
+      const hash = await hashPassword(password);
+      const saved = localStorage.getItem("rentsell:adminHash");
+      if (saved && saved !== hash) return fail("Incorrect password.");
+      localStorage.setItem("rentsell:adminHash", hash);
+    } else {
+      if (!isGmail(email)) return fail("Use your Gmail address.");
+      const problem = ownerProblem(email);
+      if (problem) return fail(problem);
+      if (!verifyOtp(email, otp)) return fail("Wrong or expired code. Send a new OTP.");
     }
 
     // Frontend demo authentication only.
@@ -97,9 +115,9 @@ export function AuthProvider({ children }) {
   };
 
   // Staff login: checks the account the owner created on the Staff page
-  const loginStaff = async ({ email, password }) => {
-    if (!email?.trim() || !password) {
-      return { success: false, message: "Enter your email and password." };
+  const loginStaff = async ({ email, otp }) => {
+    if (!email?.trim() || !isGmail(email)) {
+      return { success: false, message: "Use your Gmail address." };
     }
 
     localStorage.removeItem(STORAGE_KEY); // start from the first shop's staff list
@@ -118,11 +136,8 @@ export function AuthProvider({ children }) {
     if (!member) {
       return fail("No staff account found with this email. Ask your shop owner to add you.");
     }
-    if (!member.passwordHash) {
-      return fail("No password is set for this account. Ask your shop owner to set one.");
-    }
-    if ((await hashPassword(password)) !== member.passwordHash) {
-      return fail("Incorrect password.");
+    if (!verifyOtp(wanted, otp)) {
+      return fail("Wrong or expired code. Send a new OTP.");
     }
     if (member.status !== "Active") {
       return fail("This account is inactive. Contact your shop owner.");

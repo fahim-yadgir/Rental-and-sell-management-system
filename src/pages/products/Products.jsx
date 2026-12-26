@@ -32,6 +32,7 @@ import { rentedUnits } from "../../data/shop";
 const STORAGE_KEY = "rent-sell-products-v1";
 
 const emptyForm = {
+  expiryDate: "",
   name: "",
   code: "",
   category: "",
@@ -293,6 +294,7 @@ export default function Products() {
       rentalPrice: String(product.rentalPrice ?? ""),
       quantity: String(product.quantity ?? ""),
       minStock: String(product.minStock ?? "2"),
+      expiryDate: product.expiryDate ?? "",
       customFields: product.customFields || [],
     });
     setShowForm(true);
@@ -855,6 +857,15 @@ export default function Products() {
                     value={form.minStock}
                     onChange={(e) => updateField("minStock", e.target.value)}
                     placeholder="2"
+                    className={fieldInput}
+                  />
+                </Field>
+
+                <Field label="Expiry date (optional)">
+                  <input
+                    type="date"
+                    value={form.expiryDate}
+                    onChange={(e) => updateField("expiryDate", e.target.value)}
                     className={fieldInput}
                   />
                 </Field>

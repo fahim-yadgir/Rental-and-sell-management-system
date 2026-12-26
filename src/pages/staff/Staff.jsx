@@ -1,8 +1,8 @@
+import { isGmail } from "../../data/otp";
 import { activeBranch } from "../../data/branches";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
-import { hashPassword } from "../../data/staffAuth";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useMemo, useState } from "react";
 import {
@@ -100,7 +100,7 @@ export default function Staff() {
   const staffLimit = getStaffLimit(plan);
   const limitReached = () => {
     if (activeCount < staffLimit) return false;
-    showToast(`${plan} plan allows ${staffLimit} active staff. Deactivate one or upgrade.`);
+    showToast(`${plan} plan allows ${staffLimit} active staff. Deactivate one or ask the super admin to increase your limit.`);
     return true;
   };
 
@@ -159,13 +159,7 @@ export default function Staff() {
     }
 
     if (editingStaff) {
-      if (form.password && form.password.length < 6) {
-        showToast("Password must contain at least 6 characters.");
-        return;
-      }
-
       if (!(await askConfirm("Save changes to this staff member?"))) return;
-      const newHash = form.password ? await hashPassword(form.password) : null;
 
       setStaff((previous) =>
         previous.map((member) =>
@@ -176,7 +170,6 @@ export default function Staff() {
                 email: form.email.trim(),
                 phone: form.phone.trim(),
                 permissions: form.permissions,
-                ...(newHash ? { passwordHash: newHash } : {}),
               }
             : member
         )
@@ -187,20 +180,19 @@ export default function Staff() {
     } else {
       if (limitReached()) return;
 
-      if (!form.password.trim() || form.password.length < 6) {
-        showToast("Password must contain at least 6 characters.");
+      if (!isGmail(form.email)) {
+        showToast("Staff need a Gmail address to sign in.");
         return;
       }
 
+
       if (!(await askConfirm("Add this staff member?"))) return;
-      const passwordHash = await hashPassword(form.password);
 
       const newMember = {
         id: Date.now(),
         name: form.name.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
-        passwordHash,
         branchId: activeBranch(),
         permissions: form.permissions,
         role: "Staff",
@@ -322,6 +314,12 @@ export default function Staff() {
           Add Staff
         </button>
       </PageHeader>
+
+      {activeCount >= staffLimit && (
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+          Staff limit reached: {activeCount} of {staffLimit}. Ask the super admin to increase your limit.
+        </p>
+      )}
 
       {/* SUMMARY CARDS */}
 
@@ -532,23 +530,7 @@ export default function Staff() {
               />
             </FormGroup>
 
-            {(
-              <FormGroup label={editingStaff ? "New Password (leave empty to keep)" : "Temporary Password *"}>
-                <input
-                  required={!editingStaff}
-                  type="password"
-                  placeholder="Minimum 6 characters"
-                  minLength={6}
-                  value={form.password}
-                  onChange={setField("password")}
-                  className={formInput}
-                />
-                <small className="text-[11px] text-slate-400">
-                  Staff sign in at /staff-login with this email and password. Demo only: secure
-                  password handling will be added with the backend.
-                </small>
-              </FormGroup>
-            )}
+            <p className="text-[11px] text-slate-400">Staff sign in at /staff-login with their Gmail address and a one-time code.</p>
 
             <div className="flex items-start gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-slate-600">
               <ShieldCheck size={17} className="mt-0.5 shrink-0 text-blue-600" />

@@ -1,3 +1,4 @@
+import OtpField from "../../components/ui/OtpField";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -51,6 +52,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (event) => {
@@ -58,7 +60,7 @@ export default function Login() {
 
     setError("");
 
-    if (!email.trim() || !password.trim()) {
+    if (!email.trim() || (role === "super-admin" && !password.trim())) {
       setError("Please enter your email and password.");
       return;
     }
@@ -69,6 +71,7 @@ export default function Login() {
       const result = await login({
         email: email.trim(),
         password,
+        otp,
         role,
         phone,
       });
@@ -258,6 +261,9 @@ export default function Login() {
               </div>
             )}
 
+            {role === "owner" && <OtpField email={email} value={otp} onChange={setOtp} />}
+
+            {role === "super-admin" && (
             <div className="mb-[19px] flex flex-col gap-2">
               <label
                 htmlFor="login-password"
@@ -296,6 +302,7 @@ export default function Login() {
                 </button>
               </div>
             </div>
+            )}
 
             {error && (
               <div className="mb-[15px] rounded-[5px] border border-[#efcaca] bg-[#fff1f1] px-[13px] py-[11px] text-[11px] text-[#b83c3c]">

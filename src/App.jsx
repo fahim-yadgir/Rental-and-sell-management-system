@@ -11,8 +11,6 @@ import Login from "./pages/auth/Login";
 import StaffLogin from "./pages/auth/StaffLogin";
 
 const StaffDashboard = lazy(() => import("./pages/staff-portal/StaffDashboard"));
-const StaffSales = lazy(() => import("./pages/staff-portal/StaffSales"));
-const StaffRentals = lazy(() => import("./pages/staff-portal/StaffRentals"));
 const Automation = lazy(() => import("./pages/whatsapp/Automation"));
 const Wallet = lazy(() => import("./pages/whatsapp/Wallet"));
 const WhatsAppAdmin = lazy(() => import("./pages/super-admin/WhatsAppAdmin"));
@@ -30,7 +28,6 @@ const Branches = lazy(() => import("./pages/branches/Branches"));
 const Settings = lazy(() => import("./pages/settings/Settings"));
 const SuperAdminDashboard = lazy(() => import("./pages/super-admin/SuperAdminDashboard"));
 const Shops = lazy(() => import("./pages/super-admin/Shops"));
-const Owners = lazy(() => import("./pages/super-admin/Owners"));
 const Subscriptions = lazy(() => import("./pages/super-admin/Subscriptions"));
 const Revenue = lazy(() => import("./pages/super-admin/Revenue"));
 const PlatformReports = lazy(() => import("./pages/super-admin/Reports"));
@@ -48,8 +45,8 @@ const routes = [
   // Owner / Staff
   { path: "dashboard", element: <RoleDashboard />, roles: OWNER_STAFF },
   { path: "products", element: <ByRole module="products" owner={<Products />} staff={<Products />} />, roles: OWNER_STAFF },
-  { path: "sales", element: <ByRole module="sales" owner={<Sales />} staff={<StaffSales />} />, roles: OWNER_STAFF },
-  { path: "rentals", element: <ByRole module="rentals" owner={<Rentals />} staff={<StaffRentals />} />, roles: OWNER_STAFF },
+  { path: "sales", element: <ByRole module="sales" owner={<Sales />} staff={<Sales />} />, roles: OWNER_STAFF },
+  { path: "rentals", element: <ByRole module="rentals" owner={<Rentals />} staff={<Rentals />} />, roles: OWNER_STAFF },
   { path: "spending", element: <Spending />, roles: OWNER },
   { path: "purchases", element: <Navigate to="/spending?tab=purchases" replace />, roles: OWNER },
   { path: "contacts", element: <Contacts />, roles: OWNER },
@@ -73,7 +70,7 @@ const routes = [
   // Super admin
   { path: "super-admin", element: <SuperAdminDashboard />, roles: SUPER_ADMIN },
   { path: "shops", element: <Shops />, roles: SUPER_ADMIN },
-  { path: "owners", element: <Owners />, roles: SUPER_ADMIN },
+  { path: "owners", element: <Navigate to="/shops" replace />, roles: SUPER_ADMIN },
   { path: "subscriptions", element: <Subscriptions />, roles: SUPER_ADMIN },
   { path: "platform-revenue", element: <Revenue />, roles: SUPER_ADMIN },
   { path: "platform-reports", element: <PlatformReports />, roles: SUPER_ADMIN },

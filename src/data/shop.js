@@ -2,7 +2,7 @@
 import { getStored, useStored } from "./store";
 import { useAuth } from "../context/AuthContext";
 import { getBranches, activeBranch } from "./branches";
-import { initialProducts, initialSales, initialRentals, initialPayments, initialPurchases, initialCustomers, initialSuppliers, initialExpenses, initialStaff } from "./sampleData";
+import { initialProducts, initialSales, initialRentals, initialPayments, initialPurchases, initialCustomers, initialSuppliers, initialExpenses, initialStaff, defaultSettings } from "./sampleData";
 
 // Most units of a product that are out on rent on any one day between two
 // dates (YYYY-MM-DD). An overdue rental counts as out until it is returned.
@@ -127,6 +127,7 @@ export function useAlerts() {
   const [sales] = useStored("sales", initialSales);
   const [rentals] = useStored("rentals", initialRentals);
   const [state, setState] = useStored("alert-state", NONE);
+  const [settings] = useStored("settings", defaultSettings);
 
   const today = new Date().toLocaleDateString("en-CA");
   const all = [];
@@ -149,6 +150,15 @@ export function useAlerts() {
     }
   }
 
+  // Products in stock that expire within 30 days
+  for (const p of products) {
+    if (!p.expiryDate || p.quantity <= 0) continue;
+    const days = Math.round((new Date(p.expiryDate) - new Date(today)) / 86400000);
+    if (days > 30) continue;
+    const text = days < 0 ? "expired on" : "expires on";
+    add(`expiry-${p.id}-${p.expiryDate}`, days < 0 ? "Product Expired" : "Product Expiring Soon", `${p.name} ${text} ${p.expiryDate}.`, "Inventory", days <= 7 ? "High" : "Medium", p.code);
+  }
+
   for (const x of [...sales.filter((s) => s.status !== "cancelled"), ...rentals.filter((r) => !r.cancelled)]) {
     const balance = x.total - x.paid;
     if (balance > 0.005) {
@@ -156,7 +166,11 @@ export function useAlerts() {
     }
   }
 
-  const alerts = all.filter((a) => state[a.id] !== "dismissed");
+  // Settings > Notifications decides which kinds are shown
+  const switches = { stock: "lowStock", due: "upcomingRental", overdue: "overdueRental", pay: "pendingPayment", expiry: "expiry" };
+  const alerts = all.filter(
+    (a) => state[a.id] !== "dismissed" && settings.notifications?.[switches[a.id.split("-")[0]]] !== false
+  );
 
   // Accepts the same updater the page used with useState
   const setAlerts = (update) => {

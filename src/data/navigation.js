@@ -127,11 +127,6 @@ export const superAdminNavigation = [
         path: "/shops",
         icon: Store,
       },
-      {
-        label: "Owner Accounts",
-        path: "/owners",
-        icon: Users,
-      },
     ],
   },
   {

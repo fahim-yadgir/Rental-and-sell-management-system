@@ -1,3 +1,4 @@
+import OtpField from "../../components/ui/OtpField";
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -50,6 +51,7 @@ export default function StaffLogin() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (event) => {
@@ -57,15 +59,15 @@ export default function StaffLogin() {
 
     setError("");
 
-    if (!email.trim() || !password.trim()) {
-      setError("Please enter your email and password.");
+    if (!email.trim() || !otp) {
+      setError("Enter your Gmail address and the code.");
       return;
     }
 
     setLoading(true);
 
     try {
-      const result = await loginStaff({ email: email.trim(), password });
+      const result = await loginStaff({ email: email.trim(), otp });
 
       if (!result.success) {
         setError(result.message || "Login failed.");
@@ -157,7 +159,7 @@ export default function StaffLogin() {
               Staff sign in
             </h2>
             <p className="mt-[9px] text-xs text-[#888]">
-              Use the email and password your shop owner gave you.
+              Use the Gmail address your shop owner added.
             </p>
           </div>
 
@@ -228,44 +230,7 @@ export default function StaffLogin() {
               </div>
             </div>
 
-            <div className="mb-[19px] flex flex-col gap-2">
-              <label
-                htmlFor="staff-password"
-                className="text-[11px] font-bold text-[#454545]"
-              >
-                Password
-              </label>
-
-              <div className={inputWrapper}>
-                <LockKeyhole size={18} />
-
-                <input
-                  id="staff-password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                  required
-                  className={inputField}
-                />
-
-                <button
-                  type="button"
-                  className="grid cursor-pointer place-items-center border-0 bg-transparent text-[#858585]"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={
-                    showPassword ? "Hide password" : "Show password"
-                  }
-                >
-                  {showPassword ? (
-                    <EyeOff size={18} />
-                  ) : (
-                    <Eye size={18} />
-                  )}
-                </button>
-              </div>
-            </div>
+            <OtpField email={email} value={otp} onChange={setOtp} />
 
             {/* Reserve space for messages so the login form does not jump vertically. */}
             <div className="mb-[15px] min-h-[42px]">

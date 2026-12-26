@@ -1,3 +1,4 @@
+import { currency } from "../../utils/format";
 import { askConfirm } from "../../components/ui/Confirm";
 import { useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
@@ -50,12 +51,6 @@ const emptyForm = () => ({
   notes: "",
   productId: "",
 });
-
-const currency = (amount) =>
-  `₹${Number(amount || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
 
 /* ---------- Tailwind class constants ---------- */
 

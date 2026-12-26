@@ -1,3 +1,6 @@
+import { currency, round2, escapeHtml, localISO } from "../../utils/format";
+import { useAuth } from "../../context/AuthContext";
+import { useCan } from "../../data/useCan";
 import PartialReturn from "../../components/ui/PartialReturn";
 import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
@@ -61,11 +64,6 @@ import { billHeader, useAddPayment, rentedUnits, useAddContact } from "../../dat
 
 /* ---------- helpers ---------- */
 
-const localISO = (date = new Date()) =>
-  new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 10);
-
 const daysBetween = (from, to) =>
   Math.round(
     (new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000
@@ -73,24 +71,8 @@ const daysBetween = (from, to) =>
 
 const plural = (count) => `${count} day${count === 1 ? "" : "s"}`;
 
-const currency = (amount) =>
-  `₹${Number(amount || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-
-const round2 = (value) =>
-  Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-
 const formatDate = (date) =>
   date ? new Date(`${date}T00:00:00`).toLocaleDateString("en-IN") : "—";
-
-const escapeHtml = (value) =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 const paymentFor = (total, paid) =>
   paid >= total ? "paid" : paid > 0 ? "partial" : "pending";
@@ -185,6 +167,11 @@ const emptyForm = () => ({
 });
 
 export default function Rentals() {
+  // One page for owner and staff: staff are limited by their permissions
+  const isOwner = useAuth().user?.role !== "staff";
+  const can = useCan();
+  const mayCreate = can("rentals", "create");
+  const mayCollect = can("rentals", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [rentals, setRentals] = useStored("rentals", initialRentals);
@@ -427,6 +414,10 @@ export default function Rentals() {
 
   const createRental = async (event) => {
     event.preventDefault();
+    if (!mayCreate || (!mayCollect && Number(form.paid) > 0)) {
+      notify("You do not have permission for this.");
+      return;
+    }
 
     if (!form.customer.trim() || !form.phone.trim()) {
       notify("Customer name and phone are required.");
@@ -563,7 +554,7 @@ export default function Rentals() {
 
     setRentals((previous) => [rental, ...previous]);
     addCustomer(rental.customer, rental.phone);
-    const firstPayment = { party: rental.customer, reference: rental.id, transactionType: "Rental", date: rental.date };
+    const firstPayment = { party: rental.customer, phone: rental.phone, reference: rental.id, transactionType: "Rental", date: rental.date };
     if (split) {
       addPayment({ ...firstPayment, amount: cashNow, method: "Cash" });
       addPayment({ ...firstPayment, amount: round2(paid - cashNow), method: "Online" });
@@ -609,7 +600,7 @@ export default function Rentals() {
       )
     );
 
-    const entry = { party: selected.customer, reference: selected.id, transactionType: "Rental" };
+    const entry = { party: selected.customer, phone: selected.phone, reference: selected.id, transactionType: "Rental" };
     if (payMethod === "Cash + Online") {
       addPayment({ ...entry, amount: cash, method: "Cash" });
       addPayment({ ...entry, amount: round2(amount - cash), method: "Online" });
@@ -893,12 +884,16 @@ export default function Rentals() {
           Export CSV
         </button>
 
-        <button className={btnPrimary} onClick={openCreate}>
+        {mayCreate && (
+<button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
           Create Rental
         </button>
+)}
       </PageHeader>
 
+      {isOwner && (
+        <>
       <div className="flex flex-wrap items-center gap-3">
         <DateFilter value={dateFilter} onChange={setDateFilter} />
         <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
@@ -936,6 +931,8 @@ export default function Rentals() {
           hint="Balance still to collect"
         />
       </SummaryGrid>
+        </>
+      )}
 
       {/* RENTAL LIST */}
 
@@ -1049,7 +1046,7 @@ export default function Rentals() {
 
               <td className={`${tdClass} font-semibold text-red-600`}>
                 {currency(rental.balance)}
-                {rental.balance > 0.005 && (
+                {mayCollect && rental.balance > 0.005 && (
                     <button
                       type="button"
                       className="ml-2 cursor-pointer rounded-md border-0 bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white"
@@ -1095,7 +1092,9 @@ export default function Rentals() {
                     View
                   </button>
 
-                  <button
+                  {isOwner && (
+<>
+<button
                     className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}
                     title={rental.items.every((item) => item.productId) ? "Edit" : "Sample records cannot be edited"}
                     disabled={rental.returned || !rental.items.every((item) => item.productId)}
@@ -1106,6 +1105,8 @@ export default function Rentals() {
                   <button className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`} title="Delete" onClick={() => deleteRental(rental)}>
                     <DeleteIcon size={15} />
                   </button>
+</>
+)}
                 </div>
               </td>
             </tr>
@@ -1353,7 +1354,7 @@ export default function Rentals() {
                   min="0"
                   value={form.paid}
                   onChange={setField("paid")}
-                  disabled={!!editingId}
+                  disabled={!!editingId || !mayCollect}
                   className={formInput}
                 />
               </FormGroup>
@@ -1537,7 +1538,7 @@ export default function Rentals() {
             </div>
           </div>
 
-          <CollectedPayments reference={selected.id} />
+          {isOwner && <CollectedPayments reference={selected.id} />}
           <div className="grid">
             <TotalBox
               rows={[
@@ -1553,7 +1554,7 @@ export default function Rentals() {
             />
           </div>
 
-          {selected.balance > 0 && (
+          {mayCollect && selected.balance > 0 && (
             <form
               onSubmit={recordPayment}
               className="mt-4 flex flex-col gap-2.5 rounded-lg border border-blue-100 bg-blue-50 p-4 min-[481px]:flex-row min-[481px]:items-end"
@@ -1647,7 +1648,7 @@ export default function Rentals() {
               Print Invoice
             </button>
 
-            {!selected.returned && (
+            {can("rentals", "returnRental") && !selected.returned && (
               <button
                 className={`${btnPrimary} w-full min-[481px]:w-auto`}
                 onClick={() => {

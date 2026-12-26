@@ -1,6 +1,6 @@
+import { currency } from "../../utils/format";
 import { useStored } from "../../data/store";
 
-const currency = (value) => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const formatDate = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-IN") : "—";
 
 export default function CustomerActivity({ reference, customer, transactionType, onEditPaymentDate, onDeletePayment, readOnly = false }) {

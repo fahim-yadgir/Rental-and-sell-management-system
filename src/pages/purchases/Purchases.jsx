@@ -1,3 +1,4 @@
+import { round2 } from "../../utils/format";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { purchaseMessage } from "../../data/messages";
@@ -27,8 +28,6 @@ import { useStored } from "../../data/store";
 import NewProductModal from "../../components/ui/NewProductModal";
 import { initialPurchases, initialProducts, initialSuppliers, initialPayments, initialRentals } from "../../data/sampleData";
 import { useAddPayment, useAddContact, rentedUnits } from "../../data/shop";
-
-const round2 = (value) => Math.round(Number(value) * 100) / 100;
 
 const filters = ["All", "Paid", "Partial", "Pending"];
 

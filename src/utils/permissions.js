@@ -92,6 +92,11 @@ export function getCurrentPlan(shopName) {
 }
 
 export function getStaffLimit(plan = getCurrentPlan()) {
+  // A limit the super admin set for this shop wins over the plan's limit
+  const name = (readSaved("settings")?.business?.name ?? "").trim().toLowerCase();
+  const shop = (readSaved("shops") ?? []).find((item) => item.name.trim().toLowerCase() === name);
+  if (shop?.staffLimit !== undefined && shop.staffLimit !== "") return Number(shop.staffLimit);
+
   const saved = (readSaved("platformPlans") ?? []).find((item) => item.name === plan);
 
   return saved?.staffLimit ?? PLAN_STAFF_LIMITS[plan] ?? PLAN_STAFF_LIMITS.Basic;

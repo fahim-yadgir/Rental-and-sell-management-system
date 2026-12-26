@@ -1,3 +1,4 @@
+import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import { useState } from "react";
 import { PageHeader, pageStack, TableWrap, thClass, tdClass } from "../../components/ui/common";
 import { btnPrimary, btnSecondary, btnDanger, formInput } from "../../components/ui/classes";
@@ -12,21 +13,22 @@ const sum = (list, key) => list.reduce((total, item) => total + Number(item[key]
 export default function Branches() {
   const [, setVersion] = useState(0);
   const [message, setMessage] = useState("");
+  const [date, setDate] = useState(emptyDateFilter);
   const [move, setMove] = useState({ from: "", to: "", product: "", qty: 1 });
   const branches = getBranches();
   const done = (text) => { setMessage(text); setVersion((v) => v + 1); };
   const today = new Date().toLocaleDateString("en-CA");
 
   const report = branches.map((branch) => {
-    const sales = readList("sales", branch.id).filter((s) => s.status !== "cancelled");
-    const rentals = readList("rentals", branch.id).filter((r) => !r.cancelled);
+    const sales = readList("sales", branch.id).filter((s) => s.status !== "cancelled" && inDateRange(s.date, date));
+    const rentals = readList("rentals", branch.id).filter((r) => !r.cancelled && inDateRange(r.date, date));
     const all = [...sales, ...rentals];
     return {
       name: branch.name,
       sales: sum(sales, "total"),
       rentals: sum(rentals, "total") - sum(rentals, "deposit"),
       due: all.reduce((t, r) => t + Math.max(0, r.total - r.paid), 0),
-      expenses: sum(readList("expenses", branch.id), "amount"),
+      expenses: sum(readList("expenses", branch.id).filter((e) => inDateRange(e.date, date)), "amount"),
     };
   });
   const totals = { name: "All branches" };
@@ -96,6 +98,7 @@ export default function Branches() {
 
       <section className={card}>
         <h2 className="mb-2 text-sm font-bold text-slate-800">All-branches report</h2>
+        <div className="mb-3"><DateFilter value={date} onChange={setDate} /></div>
         <TableWrap minWidth={600} headings={["Branch", "Sales", "Rentals", "Due", "Expenses"].map((h) => <th key={h} className={thClass}>{h}</th>)}>
           {[...report, totals].map((row) => (
             <tr key={row.name}>

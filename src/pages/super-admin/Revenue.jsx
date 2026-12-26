@@ -46,22 +46,7 @@ export const initialTransactions = [
   { id: "TXN007", shop: "Furniture World", owner: "Rohit Shah", plan: "Plus", amount: 999, method: "Card", date: "2026-12-10", status: "Successful", reference: "CARD123456789" },
 ];
 
-const monthlyRevenue = [
-  { month: "Jan", revenue: 8500 },
-  { month: "Feb", revenue: 11200 },
-  { month: "Mar", revenue: 9800 },
-  { month: "Apr", revenue: 14500 },
-  { month: "May", revenue: 16800 },
-  { month: "Jun", revenue: 15200 },
-  { month: "Jul", revenue: 19000 },
-  { month: "Aug", revenue: 21500 },
-  { month: "Sep", revenue: 18400 },
-  { month: "Oct", revenue: 23800 },
-  { month: "Nov", revenue: 25600 },
-  { month: "Dec", revenue: 30400 },
-];
 
-const yAxisLabels = ["₹30k", "₹22.5k", "₹15k", "₹7.5k", "₹0"];
 const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Other"];
 const statuses = ["Successful", "Pending", "Failed"];
 
@@ -189,7 +174,16 @@ export default function Revenue() {
     setSelectedTransaction(null);
   };
 
-  const maxRevenue = Math.max(...monthlyRevenue.map((item) => item.revenue));
+  // This year's successful payments, month by month
+  const year = String(new Date().getFullYear());
+  const monthlyRevenue = Array.from({ length: 12 }, (_, month) => ({
+    month: new Date(2000, month).toLocaleString("en-IN", { month: "short" }),
+    revenue: transactions
+      .filter((t) => t.status === "Successful" && t.date.startsWith(`${year}-${String(month + 1).padStart(2, "0")}`))
+      .reduce((total, t) => total + Number(t.amount), 0),
+  }));
+  const maxRevenue = Math.max(1, ...monthlyRevenue.map((item) => item.revenue));
+  const yAxisLabels = [1, 0.75, 0.5, 0.25, 0].map((f) => `₹${Math.round(maxRevenue * f).toLocaleString("en-IN")}`);
 
   const detailRows = selectedTransaction
     ? [

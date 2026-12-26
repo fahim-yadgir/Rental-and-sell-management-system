@@ -33,7 +33,6 @@ import { useStored } from "../../data/store";
 import { initialSubscriptions } from "../../data/plans";
 import { initialTransactions } from "./Revenue";
 import { initialShops } from "./Shops";
-import { initialOwners } from "./Owners";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 
@@ -69,7 +68,6 @@ const sumAmount = (list) => list.reduce((sum, item) => sum + item.amount, 0);
 export default function Reports() {
   const [transactions] = useStored("platformTransactions", initialTransactions);
   const [shops] = useStored("shops", initialShops);
-  const [owners] = useStored("owners", initialOwners);
   const [subscriptions] = useStored("subscriptions", initialSubscriptions);
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
@@ -208,7 +206,7 @@ export default function Reports() {
           icon={Users}
           tone="green"
           label="Registered Owners"
-          value={owners.length}
+          value={new Set(shops.map((shop) => shop.owner)).size}
         />
         <SummaryCard
           icon={CreditCard}
