@@ -1,0 +1,45 @@
+import * as s from "../db/schema/index.js";
+import { AppError } from "../utils/http.js";
+
+const missing = (what) => new AppError(404, "NOT_FOUND", `${what} not found.`);
+const view = ({ id, name, address, phone }) => ({ id, name, address, phone });
+
+export function shopService({ shops, repo, user }) {
+  const log = (action, meta) => repo.insert(s.activityLogs, { userId: user.id, action, meta });
+
+  return {
+    async shop(shopId) {
+      const shop = await shops.byId(shopId);
+      if (!shop) throw missing("Shop");
+      return user.role === "owner" ? { ...view(shop), gstin: shop.gstin, status: shop.status } : view(shop);
+    },
+    async updateShop(shopId, values) {
+      await shops.update(shopId, values);
+      await log("shop.update", { fields: Object.keys(values) });
+      return this.shop(shopId);
+    },
+
+    listBranches: (page) => repo.list(s.branches, page),
+    async createBranch(values) {
+      // The plan's branch limit is enforced in Phase 6
+      const branch = await repo.insert(s.branches, values);
+      await log("branch.create", { branchId: branch.id });
+      return branch;
+    },
+    async updateBranch(id, values) {
+      const branch = await repo.update(s.branches, id, values);
+      if (!branch) throw missing("Branch");
+      await log("branch.update", { branchId: id });
+      return branch;
+    },
+    async deleteBranch(id) {
+      if (!(await repo.get(s.branches, id))) throw missing("Branch");
+      if ((await repo.list(s.branches, { limit: 2 })).length < 2) {
+        throw new AppError(409, "LAST_BRANCH", "A shop needs at least one branch.");
+      }
+      // Foreign keys stop deletion if the branch has any records
+      await repo.remove(s.branches, id);
+      await log("branch.delete", { branchId: id });
+    },
+  };
+}

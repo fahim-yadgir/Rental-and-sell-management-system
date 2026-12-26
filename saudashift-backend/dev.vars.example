@@ -1,0 +1,6 @@
+# Copy to .dev.vars. Never commit .dev.vars.
+# Required. Generate: node -e "console.log(crypto.randomUUID()+crypto.randomUUID())"
+AUTH_PEPPER=
+# Optional locally: without it, codes are printed in the terminal
+# BREVO_API_KEY=
+# MAIL_FROM=
