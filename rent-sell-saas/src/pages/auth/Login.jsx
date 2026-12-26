@@ -1,4 +1,3 @@
-import OtpField from "../../components/ui/OtpField";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -52,7 +51,11 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [otp, setOtp] = useState("");
+  const [code, setCode] = useState("");
+  const [codeStep, setCodeStep] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [shopName, setShopName] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (event) => {
@@ -60,7 +63,7 @@ export default function Login() {
 
     setError("");
 
-    if (!email.trim() || (role === "super-admin" && !password.trim())) {
+    if (!email.trim() || !password) {
       setError("Please enter your email and password.");
       return;
     }
@@ -71,13 +74,19 @@ export default function Login() {
       const result = await login({
         email: email.trim(),
         password,
-        otp,
         role,
         phone,
+        code: codeStep ? code : undefined,
+        register: creating && role === "owner" ? { name, shopName } : undefined,
       });
 
       if (!result.success) {
         setError(result.message || "Login failed.");
+        return;
+      }
+
+      if (result.needsCode) {
+        setCodeStep(true);
         return;
       }
 
@@ -193,6 +202,9 @@ export default function Login() {
                         return;
                       }
                       setRole(item.value);
+                      setCodeStep(false);
+                      setCreating(false);
+                      setError("");
                       setError("");
                     }}
                   >
@@ -261,9 +273,27 @@ export default function Login() {
               </div>
             )}
 
-            {role === "owner" && <OtpField email={email} value={otp} onChange={setOtp} />}
+            {creating && role === "owner" && (
+              <>
+                <div className="mb-[19px] flex flex-col gap-2">
+                  <label htmlFor="reg-name" className="text-[11px] font-bold text-[#454545]">Your name</label>
+                  <input id="reg-name" className="h-[45px] rounded-md border border-[#e5e2dc] bg-white px-[13px] text-xs" required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <div className="mb-[19px] flex flex-col gap-2">
+                  <label htmlFor="reg-shop" className="text-[11px] font-bold text-[#454545]">Shop name</label>
+                  <input id="reg-shop" className="h-[45px] rounded-md border border-[#e5e2dc] bg-white px-[13px] text-xs" required minLength={2} value={shopName} onChange={(e) => setShopName(e.target.value)} />
+                </div>
+              </>
+            )}
 
-            {role === "super-admin" && (
+            {codeStep && (
+                <div className="mb-[19px] flex flex-col gap-2">
+                  <label htmlFor="login-code" className="text-[11px] font-bold text-[#454545]">Code from your email</label>
+                  <input id="login-code" className="h-[45px] rounded-md border border-[#e5e2dc] bg-white px-[13px] text-xs" inputMode="numeric" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+                </div>
+            )}
+
+            {role !== "staff" && (
             <div className="mb-[19px] flex flex-col gap-2">
               <label
                 htmlFor="login-password"
@@ -315,9 +345,22 @@ export default function Login() {
               className="flex h-[46px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-md border-0 bg-brass text-xs font-bold text-white transition duration-200 enabled:hover:bg-brass-dark disabled:cursor-not-allowed disabled:opacity-65"
               disabled={loading}
             >
-              {loading ? "Signing in..." : "Sign In"}
+              {loading ? "Please wait..." : codeStep ? "Verify code" : creating ? "Create account" : "Sign In"}
               {!loading && <ArrowRight size={18} />}
             </button>
+            {role === "owner" && (
+              <button
+                type="button"
+                className="mt-3 w-full text-xs font-bold text-brass"
+                onClick={() => {
+                  setCreating(!creating);
+                  setCodeStep(false);
+                  setError("");
+                }}
+              >
+                {creating ? "I already have an account" : "New shop owner? Create an account"}
+              </button>
+            )}
           </form>
 
           <div className="mt-6 rounded-md border border-sand-border bg-white px-4 py-3 text-center text-[11px] text-[#777]">

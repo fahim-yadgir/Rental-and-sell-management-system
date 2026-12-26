@@ -7,10 +7,9 @@ import {
 
 import { getStored, useStored } from "../data/store";
 import { initialStaff, defaultSettings } from "../data/sampleData";
-import { hashPassword } from "../data/staffAuth";
 import { openOwnerShop, findStaff } from "../data/shopAccounts";
 import { isGmail, verifyOtp } from "../data/otp";
-import { ownerProblem } from "../data/shopAccounts";
+import { api } from "../api/client";
 import { logActivity } from "../data/activityLog";
 
 const AuthContext = createContext(null);
@@ -35,69 +34,24 @@ export function AuthProvider({ children }) {
     setLoading(false);
   }, []);
 
-  // Login
-  const login = async ({ email, password, otp, role, phone }) => {
-    if (!email?.trim() || (role === "super-admin" && !password)) {
-      return {
-        success: false,
-        message: "Email and password are required.",
-      };
-    }
-
-    if (role === "staff") {
-      return {
-        success: false,
-        message: "Staff must sign in from the Staff login page.",
-      };
-    }
-
-    if (!["super-admin", "owner"].includes(role)) {
-      return {
-        success: false,
-        message: "Invalid account role.",
-      };
-    }
-
-    const fail = (message) => ({ success: false, message });
-
-    if (role === "super-admin") {
-      // The first password used here becomes the admin password
-      if (password.length < 8) return fail("Use a password of at least 8 characters.");
-      const hash = await hashPassword(password);
-      const saved = localStorage.getItem("rentsell:adminHash");
-      if (saved && saved !== hash) return fail("Incorrect password.");
-      localStorage.setItem("rentsell:adminHash", hash);
-    } else {
-      if (!isGmail(email)) return fail("Use your Gmail address.");
-      const problem = ownerProblem(email);
-      if (problem) return fail(problem);
-      if (!verifyOtp(email, otp)) return fail("Wrong or expired code. Send a new OTP.");
-    }
-
-    // Frontend demo authentication only.
-    // Replace with secure backend authentication later.
-    const shop = role === "owner" ? openOwnerShop(email.trim(), phone?.trim()) : {};
+  // Owner and Super Admin sign in through the backend
+  const finishSignIn = (account, phone) => {
+    const role = account.role === "super_admin" ? "super-admin" : account.role;
+    // Business records still live in this browser until their backend modules exist
+    const shop = role === "owner" ? openOwnerShop(account.email, phone) : {};
     const loggedInUser = {
-      id: `USER-${Date.now()}`,
-      name:
-        role === "super-admin"
-          ? "Super Admin"
-          : role === "owner"
-          ? shop.name || "Shop Owner"
-          : "Staff Member",
-      email: email.trim(),
-      phone: phone?.trim() || "",
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      phone: phone || "",
       role,
+      server: true,
       shopKey: shop.shopKey,
       shopId: role === "super-admin" ? null : "DEMO-SHOP-001",
     };
 
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(loggedInUser)
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(loggedInUser));
     localStorage.setItem(LAST_ROLE_KEY, role);
-
     logActivity({
       user: loggedInUser.name,
       email: loggedInUser.email,
@@ -105,14 +59,49 @@ export function AuthProvider({ children }) {
       shop: role === "owner" ? getStored("settings", defaultSettings).business.name : "Platform",
       action: "Signed in",
     });
-
     setUser(loggedInUser);
-
-    return {
-      success: true,
-      user: loggedInUser,
-    };
+    return { success: true, user: loggedInUser };
   };
+
+  // Steps: sign in (or register), then enter the emailed code when asked
+  const login = async ({ email, password, role, phone, code, register }) => {
+    const address = email.trim().toLowerCase();
+    try {
+      let data;
+      if (register && !code) {
+        await api("/auth/register", { method: "POST", body: { ...register, phone, email: address, password } });
+        return { success: true, needsCode: true };
+      }
+      if (register) {
+        data = await api("/auth/register/verify", { method: "POST", body: { email: address, code, password } });
+      } else if (code) {
+        data = await api("/auth/login/verify", { method: "POST", body: { email: address, code } });
+      } else {
+        data = await api("/auth/login", { method: "POST", body: { email: address, password } });
+        if (data.otpRequired) return { success: true, needsCode: true };
+      }
+
+      const actual = data.user.role === "super_admin" ? "super-admin" : data.user.role;
+      if (actual !== role) {
+        await api("/auth/logout", { method: "POST", csrf: data.csrfToken });
+        return { success: false, message: "This account has a different role. Choose it above." };
+      }
+      return finishSignIn(data.user, phone);
+    } catch (error) {
+      return { success: false, message: error.message };
+    }
+  };
+
+  // A saved sign-in is only kept while the server session is alive
+  useEffect(() => {
+    if (!user?.server) return;
+    api("/auth/me").catch((error) => {
+      if (error.status === 401 || error.status === 403) {
+        localStorage.removeItem(STORAGE_KEY);
+        setUser(null);
+      }
+    });
+  }, [user?.id]);
 
   // Staff login: checks the account the owner created on the Staff page
   const loginStaff = async ({ email, otp }) => {
@@ -171,6 +160,11 @@ export function AuthProvider({ children }) {
 
   // Logout
   const logout = () => {
+    if (user?.server) {
+      api("/auth/me")
+        .then(({ csrfToken }) => api("/auth/logout", { method: "POST", csrf: csrfToken }))
+        .catch(() => {});
+    }
     localStorage.removeItem(STORAGE_KEY);
     setUser(null);
   };
