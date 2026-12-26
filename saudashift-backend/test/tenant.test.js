@@ -72,7 +72,7 @@ before(async () => {
     }
   }
   db = createDb(d1);
-  const [plan] = await db.insert(s.plans).values({ name: "Plus" }).returning();
+  const [plan] = await db.insert(s.plans).values({ name: "Test plan" }).returning();
   A = await seed("a", plan.id);
   B = await seed("b", plan.id);
 });

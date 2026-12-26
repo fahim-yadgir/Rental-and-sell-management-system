@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { createDb } from "../db/client.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { authRepository } from "../repositories/authRepository.js";
+import { planRepository } from "../repositories/planRepository.js";
+import { planService } from "../services/planService.js";
 import { shopRepository } from "../repositories/shopRepository.js";
 import { staffRepository } from "../repositories/staffRepository.js";
 import { tenantRepository } from "../repositories/tenantRepository.js";
@@ -14,7 +16,7 @@ const service = (c) => {
   const db = createDb(c.env.DB);
   const tenant = c.get("tenant");
   return staffService({
-    staff: staffRepository(db, tenant.shopId), users: authRepository(db), shops: shopRepository(db),
+    staff: staffRepository(db, tenant.shopId), users: authRepository(db), plans: planService({ plans: planRepository(db), shops: shopRepository(db) }),
     repo: tenantRepository(db, tenant), user: c.get("user"), shopId: tenant.shopId,
   });
 };

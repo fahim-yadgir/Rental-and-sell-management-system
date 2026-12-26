@@ -108,6 +108,8 @@ Platform
 - invoices (+pdf), files, reports, dashboard, notifications
 - whatsapp: config, templates, messages, wallet, wallet/recharge, wallet/verify
 - shop, branches (Phase 4)
+- staff: list, create, update, deactivate (Phase 5)
+- plans, subscription, subscription/trial (Phase 6); checkout in Phase 14
 - admin: shops, owners, plans, subscriptions, payments, revenue, wallets,
   pricing, activity, tickets, settings
 - webhooks: razorpay, meta (signature verified)

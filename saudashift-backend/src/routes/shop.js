@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { createDb } from "../db/client.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { planRepository } from "../repositories/planRepository.js";
+import { planService } from "../services/planService.js";
 import { shopRepository } from "../repositories/shopRepository.js";
 import { tenantRepository } from "../repositories/tenantRepository.js";
 import { shopService } from "../services/shopService.js";
@@ -10,7 +12,12 @@ import { shopSchemas } from "../validators/shop.js";
 
 const service = (c) => {
   const db = createDb(c.env.DB);
-  return shopService({ shops: shopRepository(db), repo: tenantRepository(db, c.get("tenant")), user: c.get("user") });
+  const shops = shopRepository(db);
+  const tenant = c.get("tenant");
+  return shopService({
+    shops, repo: tenantRepository(db, tenant), user: c.get("user"), shopId: tenant.shopId,
+    plans: planService({ plans: planRepository(db), shops }),
+  });
 };
 const shopId = (c) => c.get("tenant").shopId;
 const ownerOnly = requireRole("owner");

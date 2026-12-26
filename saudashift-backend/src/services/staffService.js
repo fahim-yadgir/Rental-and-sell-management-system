@@ -3,7 +3,7 @@ import { AppError } from "../utils/http.js";
 
 const missing = () => new AppError(404, "NOT_FOUND", "Staff member not found.");
 
-export function staffService({ staff, users, shops, repo, user, shopId }) {
+export function staffService({ staff, users, plans, repo, user, shopId }) {
   const log = (action, staffId) => repo.insert(s.activityLogs, { userId: user.id, action, meta: { staffId } });
 
   async function checkBranches(branchIds) {
@@ -11,13 +11,7 @@ export function staffService({ staff, users, shops, repo, user, shopId }) {
       if (!(await repo.get(s.branches, id))) throw new AppError(400, "BAD_BRANCH", "Choose your own branches.");
     }
   }
-  // Uses the limit set on the shop. Plan limits are added in Phase 6.
-  async function checkLimit() {
-    const { staffLimit } = await shops.byId(shopId);
-    if (staffLimit !== null && (await staff.activeCount()) >= staffLimit) {
-      throw new AppError(409, "STAFF_LIMIT", `Staff limit of ${staffLimit} reached. Ask the super admin to increase it.`);
-    }
-  }
+  const checkLimit = async () => plans.checkRoom(shopId, "staff", await staff.activeCount());
 
   return {
     list: () => staff.list(),

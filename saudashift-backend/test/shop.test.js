@@ -40,6 +40,7 @@ before(async () => {
   db = createDb(env.DB);
   A = await owner("a");
   B = await owner("b");
+  await db.insert(s.subscriptions).values({ shopId: A.shopId, planId: "plan_plus", status: "active", startsAt: 0, endsAt: Date.now() + 60_000 });
   const [adminUser] = await db.insert(s.users).values({ email: "root@x.com", name: "Root", role: "super_admin" }).returning();
   admin = await signIn(adminUser.id);
 });

@@ -4,7 +4,7 @@ import { AppError } from "../utils/http.js";
 const missing = (what) => new AppError(404, "NOT_FOUND", `${what} not found.`);
 const view = ({ id, name, address, phone }) => ({ id, name, address, phone });
 
-export function shopService({ shops, repo, user }) {
+export function shopService({ shops, repo, user, plans, shopId }) {
   const log = (action, meta) => repo.insert(s.activityLogs, { userId: user.id, action, meta });
 
   return {
@@ -21,7 +21,7 @@ export function shopService({ shops, repo, user }) {
 
     listBranches: (page) => repo.list(s.branches, page),
     async createBranch(values) {
-      // The plan's branch limit is enforced in Phase 6
+      await plans.checkRoom(shopId, "branch", (await repo.list(s.branches, { limit: 100 })).length);
       const branch = await repo.insert(s.branches, values);
       await log("branch.create", { branchId: branch.id });
       return branch;
