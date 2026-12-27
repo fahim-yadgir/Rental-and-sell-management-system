@@ -175,5 +175,12 @@ export function standardStaffPermissions() {
 
 // Alerts and WhatsApp are not part of the Basic plan
 export function planHasExtras() {
+  // Signed-in staff carry the plan features the server reported
+  try {
+    const user = JSON.parse(localStorage.getItem("rent_sell_user"));
+    if (user?.server && user.role === "staff") return !!user.features?.includes("alerts");
+  } catch {
+    // fall through to the saved subscription
+  }
   return getCurrentPlan() !== "Basic";
 }

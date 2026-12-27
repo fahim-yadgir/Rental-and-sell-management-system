@@ -1,8 +1,9 @@
 // Sales and customers from the backend, shaped like the Sales page expects
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
-import { loadBranches } from "./serverBranch";
+import { loadBranches, fetchAll } from "./serverBranch";
 import { useServerProducts } from "./serverProducts";
+import { useAuth } from "../context/AuthContext";
 
 const rupees = (paise) => paise / 100;
 const paise = (value) => Math.round(Number(value || 0) * 100);
@@ -15,19 +16,25 @@ async function send(path, method, body) {
   return api(path, { method, body, csrf: csrfToken, key: crypto.randomUUID() });
 }
 
-export function useServerSales(onError, statusFor) {
+const defaultStatus = (total, paid) => (paid >= total ? "paid" : paid > 0 ? "partial" : "pending");
+
+export function useServerSales(onError, statusFor = defaultStatus) {
   const { active, products, reload } = useServerProducts(onError);
+  const { user } = useAuth();
+  const isStaff = user?.role === "staff";
+  // Staff may lack access to these records or to products; skip what the server would refuse
+  const mayView = !isStaff || !!user?.permissions?.sales?.view;
+  const mayViewProducts = !isStaff || !!user?.permissions?.products?.view;
+  const [tax, setTax] = useState(null);
+  useEffect(() => {
+    if (active && (!isStaff || user?.permissions?.sales?.view)) api("/sales/tax-settings").then(setTax).catch(() => {});
+  }, [active]);
   const [data, setData] = useState({ sales: [], payments: [], customers: [] });
 
   const load = useCallback(async () => {
-    const [list, customers, removed] = await Promise.all([
-      api("/sales?limit=50"), // the newest 50 bills
-      api("/customers?limit=50"),
-      api("/products?status=inactive&limit=50"),
-      ]);
-    const [details, current] = await Promise.all([
-      Promise.all(list.map((sale) => api(`/sales/${sale.id}`))),
-      api("/products?limit=50"),
+    const [details, customers, current, removed] = await Promise.all([
+      mayView ? fetchAll("/sales?include=details") : [], fetchAll("/customers").catch(() => []),
+      mayViewProducts ? fetchAll("/products") : [], mayViewProducts ? fetchAll("/products?status=inactive") : [],
     ]);
     const nameOf = (id) => [...current, ...removed].find((p) => p.id === id)?.name ?? "Product";
 
@@ -38,12 +45,12 @@ export function useServerSales(onError, statusFor) {
       const total = rupees(sale.totalPaise);
       const paid = rupees(sale.paidPaise);
       return {
-        id: sale.number, serverId: sale.id, customer: customer?.name ?? "Walk-in", phone: customer?.phone ?? "",
+        id: sale.number, serverId: sale.id, branchId: sale.branchId, customer: customer?.name ?? "Walk-in", phone: customer?.phone ?? "",
         date: day(sale.createdAt), subtotal, discount, total, paid, tax: rupees(sale.taxPaise),
         taxIncluded: sale.taxPaise > 0 && sale.totalPaise === sale.subtotalPaise - sale.discountPaise,
         status: sale.status === "returned" ? "cancelled" : statusFor(total, paid),
         items: sale.items.map((item) => ({
-          productId: item.productId, name: nameOf(item.productId), quantity: item.quantity,
+          productId: item.productId, name: item.productName ?? nameOf(item.productId), quantity: item.quantity,
           returnedQty: item.returnedQty, price: rupees(item.pricePaise),
         })),
       };
@@ -54,7 +61,7 @@ export function useServerSales(onError, statusFor) {
       transactionType: "Sales", status: "Completed",
     })));
     setData({ sales, payments, customers });
-  }, [statusFor]);
+  }, [statusFor, mayView, mayViewProducts]);
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
@@ -77,7 +84,8 @@ export function useServerSales(onError, statusFor) {
   const create = ({ customer, phone, items, discount, taxRate, taxIncluded, paid, method, cashPart }) => run(async () => {
     const digits = phone.replace(/\D/g, "").slice(-10);
     // The server works out the tax, so give it the website's current setting
-    await send("/sales/tax-settings", "PUT", { enabled: Number(taxRate) > 0, rateBp: Math.round(Number(taxRate) * 100), included: !!taxIncluded });
+    // Only the owner may change tax settings
+    if (!isStaff) await send("/sales/tax-settings", "PUT", { enabled: Number(taxRate) > 0, rateBp: Math.round(Number(taxRate) * 100), included: !!taxIncluded });
     const quantities = {};
     for (const item of items) quantities[item.productId] = (quantities[item.productId] || 0) + Number(item.quantity);
     const [{ branchId }, customerId] = await Promise.all([loadBranches(), findOrAddCustomer(customer, digits)]);
@@ -103,5 +111,5 @@ export function useServerSales(onError, statusFor) {
     items: sale.items.filter((i) => i.quantity > i.returnedQty).map((i) => ({ productId: i.productId, quantity: i.quantity - i.returnedQty })),
   }));
 
-  return { active, products, ...data, create, pay, cancel };
+  return { active, products, mayViewProducts, ...data, tax, create, pay, cancel };
 }

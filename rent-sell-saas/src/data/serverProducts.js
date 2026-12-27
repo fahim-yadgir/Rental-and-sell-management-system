@@ -27,20 +27,21 @@ async function send(path, method, body) {
 
 export function useServerProducts(onError) {
   const { user } = useAuth();
-  const active = !!user?.server && user.role === "owner";
+  const active = !!user?.server && (user.role === "owner" || user.role === "staff");
   const [products, setProducts] = useState([]);
 
   const load = useCallback(async () => {
     const { branchId } = await loadBranches();
     const all = [];
-    for (let offset = 0; ; offset += 50) {
+    const allowed = user.role !== "staff" || user.permissions?.products?.view;
+    for (let offset = 0; allowed; offset += 50) {
       const page = await api(`/products?limit=50&offset=${offset}`);
       all.push(...page);
       if (page.length < 50) break;
     }
     setProducts(all.map((p) => fromServer(p, branchId)));
     return branchId;
-  }, []);
+  }, [user?.role, user?.permissions?.products?.view]);
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
@@ -61,10 +62,13 @@ export function useServerProducts(onError) {
       if (change) {
         await send("/inventory/adjust", "POST", { branchId, productId: saved.id, change, reason: "Edited on Products page" });
       }
-      await send("/inventory/min-stock", "PUT", { branchId, productId: saved.id, minStock: Math.trunc(product.minStock) });
+      if (user.role === "owner" || user.permissions?.products?.edit) {
+        await send("/inventory/min-stock", "PUT", { branchId, productId: saved.id, minStock: Math.trunc(product.minStock) });
+      }
     } finally {
       await load();
     }
+    return saved;
   }
 
   // Old bills refer to products, so "delete" hides them

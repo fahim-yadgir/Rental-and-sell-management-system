@@ -28,8 +28,9 @@ import { useStored } from "../../data/store";
 import NewProductModal from "../../components/ui/NewProductModal";
 import { initialPurchases, initialProducts, initialSuppliers, initialPayments, initialRentals } from "../../data/sampleData";
 import { useAddPayment, useAddContact, rentedUnits } from "../../data/shop";
+import { useServerPurchases } from "../../data/serverPurchases";
 
-const filters = ["All", "Paid", "Partial", "Pending"];
+const filters = ["All", "Paid", "Partial", "Pending", "Cancelled"];
 
 const money = (amount) =>
   `₹${Number(amount).toLocaleString("en-IN")}`;
@@ -57,6 +58,7 @@ const statusStyles = {
   paid: "bg-green-100 text-green-700",
   partial: "bg-amber-100 text-amber-700",
   pending: "bg-red-100 text-red-600",
+  cancelled: "bg-slate-100 text-slate-500",
 };
 
 const tableHeadings = [
@@ -109,10 +111,17 @@ const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credi
 export default function Purchases() {
   const addSupplier = useAddContact("suppliers");
   const addPayment = useAddPayment();
-  const [purchases, setPurchases] = useStored("purchases", initialPurchases);
+  const [localPurchases, setPurchases] = useStored("purchases", initialPurchases);
   // Same key as the Products page, so stock stays in step
-  const [products, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
-  const [suppliers] = useStored("suppliers", initialSuppliers);
+  const [localProducts, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [localSuppliers] = useStored("suppliers", initialSuppliers);
+  // Signed-in owners keep purchases on the backend
+  const [loadError, setLoadError] = useState("");
+  const server = useServerPurchases(setLoadError);
+  const purchases = server.active ? server.purchases : localPurchases;
+  const products = server.active ? server.products : localProducts;
+  const suppliers = server.active ? server.suppliers : localSuppliers;
+  const [saving, setSaving] = useState(false);
   const [activeFilter, setActiveFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [share, setShare] = useState(null);
@@ -149,11 +158,20 @@ export default function Purchases() {
   const [formError, setFormError] = useState("");
 
   // Saves the product and puts it on the first empty line, or a new one
-  const addNewProduct = (product) => {
-    setProducts((previous) => [product, ...previous]);
+  const addNewProduct = async (product) => {
+    let id = product.id;
+    if (server.active) {
+      try {
+        id = await server.addProduct(product);
+      } catch (error) {
+        setShowNewProduct(false);
+        setFormError(error.message);
+        return;
+      }
+    } else setProducts((previous) => [product, ...previous]);
     setLines((lines) => {
       const empty = lines.findIndex((l) => !l.productId);
-      const line = { productId: product.id, quantity: 1, cost: "" };
+      const line = { productId: id, quantity: 1, cost: "" };
       return empty < 0 ? [...lines, line] : lines.map((l, i) => (i === empty ? line : l));
     });
     setShowNewProduct(false);
@@ -180,6 +198,19 @@ export default function Purchases() {
 
     if (!(await askConfirm(`Record payment of ₹${amount}?`))) return;
 
+    if (server.active) {
+      try {
+        await server.pay(selectedPurchase, amount, payMethod);
+      } catch (error) {
+        window.alert(error.message);
+        return;
+      }
+      setShare(purchaseMessage(updated, "Payment made for purchase"));
+      setSelectedPurchase(updated);
+      setPayAmount("");
+      return;
+    }
+
     setPurchases((previous) => previous.map((p) => (p.id === updated.id ? updated : p)));
     addPayment({
       party: updated.supplier,
@@ -194,12 +225,25 @@ export default function Purchases() {
     setPayAmount("");
   };
 
-  const [payments, setPayments] = useStored("payments", initialPayments);
+  const [localPayments, setPayments] = useStored("payments", initialPayments);
+  const payments = server.active ? server.payments : localPayments;
   const [rentals] = useStored("rentals", initialRentals);
 
   // For a purchase entered by mistake: takes the stock and payments back out
   const removePurchase = async () => {
     const purchase = selectedPurchase;
+    if (server.active) {
+      if (purchase.status === "Cancelled") return;
+      if (!(await askConfirm(`Cancel ${purchase.id}? Its stock is removed and any money paid is recorded as refunded.`))) return;
+      try {
+        await server.cancel(purchase);
+      } catch (error) {
+        window.alert(error.message);
+        return;
+      }
+      closeDetails();
+      return;
+    }
     const today = new Date().toLocaleDateString("en-CA");
     const bought = (id) =>
       purchase.lines
@@ -339,6 +383,21 @@ export default function Purchases() {
 
     if (!(await askConfirm(`Save purchase from ${purchase.supplier}, total ₹${purchase.total}?`))) return;
 
+    if (server.active) {
+      setSaving(true);
+      try {
+        const number = await server.create({ ...purchase, method: newPurchase.method });
+        setShare(purchaseMessage({ ...purchase, id: number }));
+        setShowCreateModal(false);
+        setNewPurchase(emptyPurchase());
+      } catch (error) {
+        setFormError(error.message);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     setPurchases((previous) => [purchase, ...previous]);
     setShare(purchaseMessage(purchase));
     addSupplier(purchase.supplier, purchase.phone);
@@ -442,6 +501,8 @@ export default function Purchases() {
         <DateFilter value={dateFilter} onChange={setDateFilter} />
         <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
       </div>
+
+      {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
 
       {/* SUMMARY CARDS */}
 

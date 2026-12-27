@@ -8,7 +8,8 @@ export function useCan() {
   const { user } = useAuth();
   const [staff] = useStored("staff", initialStaff);
   const member = staff.find((s) => s.id === user?.staffId);
-  const permissions = member?.permissions ?? standardStaffPermissions();
+  // Server staff carry the permissions the server gave them
+  const permissions = user?.server ? user.permissions ?? {} : member?.permissions ?? standardStaffPermissions();
 
   return (module, action = "view") => hasPermission(user && { ...user, permissions }, module, action);
 }

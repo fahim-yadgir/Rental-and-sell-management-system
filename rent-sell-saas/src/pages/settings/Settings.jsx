@@ -1,4 +1,6 @@
 import AlertsPanel from "../../components/ui/AlertsPanel";
+import { api } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import { askConfirm } from "../../components/ui/Confirm";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -87,10 +89,60 @@ export default function Settings() {
     setTimeout(() => setToast(""), 2500);
   };
 
+  // Show the server's business details, so saving from a new browser does not replace them
+  const { user } = useAuth();
+  const onServer = !!user?.server && user.role === "owner";
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!onServer) return;
+    api("/shop")
+      .then(({ name, address, phone, gstin, bill }) => {
+        setSettings((previous) => {
+          const { footer, showGst, taxLabel, ...contact } = bill ?? {};
+          return {
+            ...previous,
+            business: {
+              ...previous.business, ...contact, name,
+              ...((bill || address) && { address }), ...((bill || phone) && { phone }), ...((bill || gstin) && { gstin }),
+            },
+            invoice: { ...previous.invoice, ...(bill && { footer, showGst }) },
+            tax: { ...previous.tax, ...(taxLabel && { taxLabel }) },
+          };
+        });
+        setLoaded(true);
+      })
+      .catch((error) => showToast(error.message));
+  }, [onServer]);
+
+  const saveToServer = async () => {
+    const { business, invoice, tax } = settings;
+    const text = (value) => String(value ?? "").trim();
+    const { csrfToken } = await api("/auth/me");
+    await api("/shop", {
+      method: "PATCH",
+      csrf: csrfToken,
+      body: {
+        name: text(business.name), address: text(business.address), phone: text(business.phone), gstin: text(business.gstin),
+        bill: {
+          email: text(business.email), city: text(business.city), state: text(business.state), pincode: text(business.pincode),
+          footer: text(invoice.footer), taxLabel: text(tax.taxLabel), showGst: !!invoice.showGst,
+        },
+      },
+    });
+  };
+
   const handleSave = async (e) => {
     e.preventDefault();
     if (!(await askConfirm("Save these settings?"))) return;
 
+    if (onServer) {
+      if (!loaded) return showToast("Business details are not loaded yet. Reload and try again.");
+      try {
+        await saveToServer();
+      } catch (error) {
+        return showToast(error.message);
+      }
+    }
     showToast("Settings saved.");
   };
 

@@ -1,6 +1,7 @@
 // Shared shop logic used by more than one page
 import { getStored, useStored } from "./store";
 import { useAuth } from "../context/AuthContext";
+import { useServerAlerts } from "./serverAlerts";
 import { getBranches, activeBranch } from "./branches";
 import { initialProducts, initialSales, initialRentals, initialPayments, initialPurchases, initialCustomers, initialSuppliers, initialExpenses, initialStaff, defaultSettings } from "./sampleData";
 
@@ -92,9 +93,9 @@ export function useAddCustomerActivity() {
 }
 
 // Business details shown at the top of printed bills
-export function billHeader({ business: shop, invoice }, escape) {
+export function billHeader({ business: shop, invoice, branch: serverBranch }, escape) {
   // The current branch's address and phone replace the business ones
-  const branch = getBranches().find((b) => b.id === activeBranch()) ?? {};
+  const branch = serverBranch ?? getBranches().find((b) => b.id === activeBranch()) ?? {};
   const business = {
     ...shop,
     ...(branch.address && { address: branch.address, city: "", state: "", pincode: "" }),
@@ -123,6 +124,10 @@ const rupees = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 // Alerts are worked out from current records. Only "read" and "dismissed" are
 // saved. An id changes when the situation changes, so the alert comes back.
 export function useAlerts() {
+  const { user } = useAuth();
+  // Signed-in staff get alerts from the server; read and dismissed marks stay in this browser
+  const serverStaff = !!user?.server && user.role === "staff";
+  const remote = useServerAlerts(serverStaff && !!user.permissions?.notifications?.view);
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [sales] = useStored("sales", initialSales);
   const [rentals] = useStored("rentals", initialRentals);
@@ -168,7 +173,10 @@ export function useAlerts() {
 
   // Settings > Notifications decides which kinds are shown
   const switches = { stock: "lowStock", due: "upcomingRental", overdue: "overdueRental", pay: "pendingPayment", expiry: "expiry" };
-  const alerts = all.filter(
+  const source = serverStaff
+    ? remote.map((a) => ({ ...a, time: "Today", read: state[a.id] === "read" }))
+    : all;
+  const alerts = source.filter(
     (a) => state[a.id] !== "dismissed" && settings.notifications?.[switches[a.id.split("-")[0]]] !== false
   );
 

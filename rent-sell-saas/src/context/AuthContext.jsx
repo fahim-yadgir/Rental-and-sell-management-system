@@ -5,10 +5,9 @@ import {
   useEffect,
 } from "react";
 
-import { getStored, useStored } from "../data/store";
-import { initialStaff, defaultSettings } from "../data/sampleData";
-import { openOwnerShop, findStaff } from "../data/shopAccounts";
-import { isGmail, verifyOtp } from "../data/otp";
+import { getStored } from "../data/store";
+import { defaultSettings } from "../data/sampleData";
+import { openOwnerShop } from "../data/shopAccounts";
 import { api } from "../api/client";
 import { logActivity } from "../data/activityLog";
 
@@ -21,15 +20,14 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
       const savedUser = localStorage.getItem(STORAGE_KEY);
-      return savedUser ? JSON.parse(savedUser) : null;
+      const saved = savedUser ? JSON.parse(savedUser) : null;
+      return saved?.role === "staff" && !saved.server ? null : saved;
     } catch {
       return null;
     }
   });
 
   const [loading, setLoading] = useState(true);
-  const [staffList] = useStored("staff", initialStaff);
-
   useEffect(() => {
     setLoading(false);
   }, []);
@@ -95,67 +93,49 @@ export function AuthProvider({ children }) {
   // A saved sign-in is only kept while the server session is alive
   useEffect(() => {
     if (!user?.server) return;
-    api("/auth/me").catch((error) => {
-      if (error.status === 401 || error.status === 403) {
-        localStorage.removeItem(STORAGE_KEY);
-        setUser(null);
-      }
-    });
+    api("/auth/me")
+      .then(async (me) => {
+        if (user.role !== "staff") return;
+        const features = (await api("/shop")).features;
+        const fresh = { ...user, permissions: me.permissions, branchIds: me.branchIds, features };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+        setUser(fresh);
+      })
+      .catch((error) => {
+        if (error.status === 401 || error.status === 403) {
+          localStorage.removeItem(STORAGE_KEY);
+          setUser(null);
+        }
+      });
   }, [user?.id]);
 
-  // Staff login: checks the account the owner created on the Staff page
+  // Staff login: the server emails the code and checks it
+  const requestStaffCode = (email) =>
+    api("/auth/otp/request", { method: "POST", body: { email: email.trim().toLowerCase() } });
+
   const loginStaff = async ({ email, otp }) => {
-    if (!email?.trim() || !isGmail(email)) {
-      return { success: false, message: "Use your Gmail address." };
+    try {
+      const data = await api("/auth/otp/verify", { method: "POST", body: { email: email.trim().toLowerCase(), code: otp } });
+      const me = await api("/auth/me");
+      const { features } = await api("/shop");
+      const staffUser = {
+        id: data.user.id,
+        name: data.user.name,
+        email: data.user.email,
+        role: "staff",
+        server: true,
+        permissions: me.permissions,
+        branchIds: me.branchIds,
+        features,
+        shopId: "DEMO-SHOP-001",
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(staffUser));
+      localStorage.setItem(LAST_ROLE_KEY, "staff");
+      setUser(staffUser);
+      return { success: true, user: staffUser };
+    } catch (error) {
+      return { success: false, message: error.message };
     }
-
-    localStorage.removeItem(STORAGE_KEY); // start from the first shop's staff list
-    const wanted = email.trim().toLowerCase();
-    const first = getStored("staff", initialStaff).find(
-      (item) => item.email.toLowerCase() === wanted
-    );
-    const other = first ? null : findStaff(wanted);
-    const member = first ?? other?.member;
-
-    const fail = (message) => {
-      logActivity({ user: member?.name, email: wanted, role: "Staff", action: "Sign in failed", status: "Failed" });
-      return { success: false, message };
-    };
-
-    if (!member) {
-      return fail("No staff account found with this email. Ask your shop owner to add you.");
-    }
-    if (!verifyOtp(wanted, otp)) {
-      return fail("Wrong or expired code. Send a new OTP.");
-    }
-    if (member.status !== "Active") {
-      return fail("This account is inactive. Contact your shop owner.");
-    }
-
-    const staffUser = {
-      id: `STAFF-${member.id}`,
-      staffId: member.id,
-      name: member.name,
-      email: member.email,
-      phone: member.phone,
-      role: "staff",
-      shopKey: other?.shopKey,
-      branchId: member.branchId,
-      shopId: "DEMO-SHOP-001",
-    };
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(staffUser));
-    localStorage.setItem(LAST_ROLE_KEY, "staff");
-    logActivity({
-      user: staffUser.name,
-      email: staffUser.email,
-      role: "Staff",
-      shop: getStored("settings", defaultSettings).business.name,
-      action: "Signed in",
-    });
-    setUser(staffUser);
-
-    return { success: true, user: staffUser };
   };
 
   // Logout
@@ -168,13 +148,6 @@ export function AuthProvider({ children }) {
     localStorage.removeItem(STORAGE_KEY);
     setUser(null);
   };
-
-  // Owner switched this staff account off or deleted it: sign them out
-  useEffect(() => {
-    if (user?.role !== "staff") return;
-    const member = staffList.find((item) => item.id === user.staffId);
-    if (!member || member.status !== "Active") logout();
-  }, [staffList, user]);
 
   // Role checks
   const isSuperAdmin = user?.role === "super-admin";
@@ -190,6 +163,7 @@ export function AuthProvider({ children }) {
     loading,
     login,
     loginStaff,
+    requestStaffCode,
     logout,
     hasRole,
     isSuperAdmin,

@@ -15,6 +15,8 @@ import {
 
 import { useNavigate } from "react-router-dom";
 import { useStored } from "../../data/store";
+import { useServerSales } from "../../data/serverSales";
+import { useServerRentals } from "../../data/serverRentals";
 import { initialProducts, initialCustomers, initialSales, initialRentals, initialPayments } from "../../data/sampleData";
 import { rentedUnits } from "../../data/shop";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
@@ -52,11 +54,20 @@ function periodRange(period, custom) {
 }
 
 function useDashboardData({ from, to }, methodFilter) {
-  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
-  const [customers] = useStored("customers", initialCustomers);
-  const [allSales] = useStored("sales", initialSales);
-  const [payments] = useStored("payments", initialPayments);
-  const [rentals] = useStored("rentals", initialRentals);
+  const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [localCustomers] = useStored("customers", initialCustomers);
+  const [localSales] = useStored("sales", initialSales);
+  const [localPayments] = useStored("payments", initialPayments);
+  const [localRentals] = useStored("rentals", initialRentals);
+  // Signed-in owners see their backend records, never a mix with browser data
+  const [loadError, setLoadError] = useState("");
+  const shop = useServerSales(setLoadError);
+  const hire = useServerRentals(setLoadError, { all: true });
+  const products = shop.active ? shop.products : localProducts;
+  const customers = shop.active ? shop.customers : localCustomers;
+  const allSales = shop.active ? shop.sales : localSales;
+  const rentals = shop.active ? hire.rentals : localRentals;
+  const payments = shop.active ? [...shop.payments, ...hire.payments] : localPayments;
 
   const today = new Date().toLocaleDateString("en-CA");
   const year = today.slice(0, 4);
@@ -122,6 +133,7 @@ function useDashboardData({ from, to }, methodFilter) {
   const refunds = completed.filter((p) => p.type === "Refund" && byMethod(p));
 
   return {
+    loadError,
     cashReceived: rupees(amountOf(received.filter((p) => isCash(p) && (methodFilter === "all" || methodFilter === "Cash")))),
     onlineReceived: rupees(amountOf(received.filter((p) => !isCash(p) && !isOther(p)))),
     otherReceived: amountOf(received.filter(isOther)),
@@ -272,6 +284,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4 text-slate-800 min-[551px]:gap-[22px]">
+      {data.loadError && <p role="alert" className="text-sm text-red-600">{data.loadError}</p>}
       <AlertsPanel />
 
       {/* PAGE HEADING */}

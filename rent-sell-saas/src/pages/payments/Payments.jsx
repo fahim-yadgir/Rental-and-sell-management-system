@@ -51,6 +51,7 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import { useServerPayments } from "../../data/serverPayments";
 import { initialPayments, initialExpenses, initialCustomers, initialSuppliers } from "../../data/sampleData";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
@@ -68,12 +69,18 @@ const emptyForm = {
 };
 
 export default function Payments() {
-  const [payments, setPayments] = useStored("payments", initialPayments);
-  const [expenses] = useStored("expenses", initialExpenses);
+  const [localPayments, setPayments] = useStored("payments", initialPayments);
+  const [localExpenses] = useStored("expenses", initialExpenses);
+  // Signed-in owners read payments from the backend, which already includes expenses
+  const [loadError, setLoadError] = useState("");
+  const server = useServerPayments(setLoadError);
+  const payments = server.active ? server.payments : localPayments;
+  const expenses = server.active ? [] : localExpenses;
   const [search, setSearch] = useState("");
   const [customers] = useStored("customers", initialCustomers);
   const [suppliers] = useStored("suppliers", initialSuppliers);
-  const phoneOf = (name) => [...customers, ...suppliers].find((c) => c.name === name)?.phone;
+  const phoneOf = (name) =>
+    (server.active ? payments.find((p) => p.party === name && p.phone) : [...customers, ...suppliers].find((c) => c.name === name))?.phone;
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
@@ -208,7 +215,16 @@ export default function Payments() {
 
     if (!(await askConfirm(editingPayment ? "Save changes to this payment?" : "Add this payment?"))) return;
 
-    if (editingPayment) {
+    if (server.active) {
+      try {
+        await server.save(paymentData, editingPayment);
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+      setShare(receiptMessage(paymentData, phoneOf(paymentData.party)));
+      notify("Payment saved.");
+    } else if (editingPayment) {
       setPayments((previous) =>
         previous.map((payment) =>
           payment.id === editingPayment.id
@@ -237,7 +253,14 @@ export default function Payments() {
 
   const confirmHandover = async (payment) => {
     if (!(await askConfirm(`Have you received ${currency(payment.amount)} in cash from ${payment.collectedByName}?`))) return;
-    setPayments((previous) =>
+    if (server.active) {
+      try {
+        await server.verify(payment);
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+    } else setPayments((previous) =>
       previous.map((item) =>
         item.id === payment.id ? { ...item, verificationStatus: "Verified" } : item
       )
@@ -256,7 +279,14 @@ export default function Payments() {
 
     if (!confirmed) return;
 
-    setPayments((previous) =>
+    if (server.active) {
+      try {
+        await server.remove(payment);
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+    } else setPayments((previous) =>
       previous.filter((item) => item.id !== payment.id)
     );
 
@@ -358,6 +388,8 @@ export default function Payments() {
         <DateFilter value={dateFilter} onChange={setDateFilter} />
         <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
       </div>
+
+      {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
 
       {/* SUMMARY CARDS */}
 
@@ -533,7 +565,7 @@ export default function Payments() {
                   >
                     <Eye size={15} />
                   </button>
-                  {!payment.fromExpense && (
+                  {!payment.fromExpense && !payment.locked && (
                     <>
                   <button
                     title="Edit"
@@ -605,7 +637,13 @@ export default function Payments() {
               </select>
             </FormGroup>
 
-            <FormGroup label="Transaction Type *">
+            {server.active && (
+              <p className="col-span-full text-xs text-slate-500">
+                A payment added here does not reduce a bill's balance. To do that, record it on the Sales, Rentals or Purchases page.
+              </p>
+            )}
+
+            {!server.active && <FormGroup label="Transaction Type *">
               <select
                 value={form.transactionType}
                 onChange={setField("transactionType")}
@@ -616,7 +654,7 @@ export default function Payments() {
                 <option>Purchase</option>
                 <option>Other</option>
               </select>
-            </FormGroup>
+            </FormGroup>}
 
             <FormGroup label="Invoice / Reference Number">
               <input
@@ -669,7 +707,7 @@ export default function Payments() {
               </select>
             </FormGroup>
 
-            <FormGroup label="Payment Status *">
+            {!server.active && <FormGroup label="Payment Status *">
               <select
                 value={form.status}
                 onChange={setField("status")}
@@ -679,7 +717,7 @@ export default function Payments() {
                 <option>Pending</option>
                 <option>Failed</option>
               </select>
-            </FormGroup>
+            </FormGroup>}
 
             <div className="col-span-full">
               <FormGroup label="Notes">
@@ -749,7 +787,7 @@ export default function Payments() {
               Close
             </button>
 
-            {!selectedPayment.fromExpense && (
+            {!selectedPayment.fromExpense && !selectedPayment.locked && (
               <button
                 className={`${btnPrimary} w-full min-[481px]:w-auto`}
                 onClick={() => openEdit(selectedPayment)}

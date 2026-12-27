@@ -3,13 +3,15 @@ import { useStored } from "../../data/store";
 import { defaultSettings, initialStaff } from "../../data/sampleData";
 import { planHasExtras } from "../../utils/permissions";
 import { useAuth } from "../../context/AuthContext";
+import { useShopSettings } from "../../data/serverShop";
 
 // Opens WhatsApp with the message typed in. The user presses Send there.
 // "option" is the Settings switch that controls this button.
 export default function WhatsAppButton({ phone, option, message = "Hello,", label, className = "" }) {
   const { user } = useAuth();
   const [staff] = useStored("staff", initialStaff);
-  const [settings] = useStored("settings", defaultSettings);
+  const [savedSettings] = useStored("settings", defaultSettings);
+  const settings = useShopSettings(savedSettings);
   const { whatsapp, business } = settings;
 
   let number = String(phone ?? "").replace(/\D/g, "").replace(/^0+/, "");
@@ -19,7 +21,7 @@ export default function WhatsAppButton({ phone, option, message = "Hello,", labe
 
   // Signed by whoever is logged in: their login number, else the saved one
   const member = user?.role === "staff" ? staff.find((s) => s.email?.toLowerCase() === user.email.toLowerCase()) : null;
-  const sender = user?.role === "staff" ? member?.name || "Staff" : business.owner;
+  const sender = user?.role === "staff" ? member?.name || user.name || "Staff" : business.owner;
   const senderPhone = user?.phone || member?.phone || (user?.role === "owner" ? business.phone || whatsapp?.number : "");
 
   const text = `${message}\n\n- ${sender}, ${business.name}${senderPhone ? `\nContact: ${senderPhone}` : ""}`;

@@ -42,7 +42,7 @@ const inputField =
   "h-full w-full min-w-0 flex-1 border-0 bg-transparent text-xs text-steel outline-none placeholder:text-[#aaa]";
 
 export default function StaffLogin() {
-  const { loginStaff, isAuthenticated, user } = useAuth();
+  const { loginStaff, requestStaffCode, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -60,7 +60,7 @@ export default function StaffLogin() {
     setError("");
 
     if (!email.trim() || !otp) {
-      setError("Enter your Gmail address and the code.");
+      setError("Enter your email and the code.");
       return;
     }
 
@@ -230,7 +230,7 @@ export default function StaffLogin() {
               </div>
             </div>
 
-            <OtpField email={email} value={otp} onChange={setOtp} />
+            <OtpField email={email} value={otp} onChange={setOtp} request={requestStaffCode} />
 
             {/* Reserve space for messages so the login form does not jump vertically. */}
             <div className="mb-[15px] min-h-[42px]">

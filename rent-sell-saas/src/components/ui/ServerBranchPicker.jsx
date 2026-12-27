@@ -9,7 +9,9 @@ export default function ServerBranchPicker() {
   const [data, setData] = useState(null);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const show = user?.server && user.role === "owner";
+  const isOwner = user?.role === "owner";
+  // Staff see only the branches the server assigns to them
+  const show = user?.server && (isOwner || user.role === "staff");
 
   useEffect(() => {
     if (show) loadBranches().then(setData).catch((e) => setError(e.message));
@@ -34,13 +36,17 @@ export default function ServerBranchPicker() {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
       <label className="flex items-center gap-2">
-        Stock branch
+        {isOwner ? "Stock branch" : "Branch"}
         <select className={`${formInput} w-44`} value={data?.branchId ?? ""} onChange={(e) => choose(e.target.value)}>
           {data?.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
       </label>
-      <input aria-label="New branch name" placeholder="New branch name" value={name} onChange={(e) => setName(e.target.value)} className={`${formInput} w-40`} />
-      <button type="button" className={btnSecondary} disabled={name.trim().length < 2} onClick={add}>Add branch</button>
+      {isOwner && (
+        <>
+          <input aria-label="New branch name" placeholder="New branch name" value={name} onChange={(e) => setName(e.target.value)} className={`${formInput} w-40`} />
+          <button type="button" className={btnSecondary} disabled={name.trim().length < 2} onClick={add}>Add branch</button>
+        </>
+      )}
       {error && <span role="alert" className="text-red-600">{error}</span>}
     </div>
   );

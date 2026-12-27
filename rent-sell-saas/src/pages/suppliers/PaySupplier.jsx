@@ -12,11 +12,13 @@ import { initialPurchases } from "../../data/sampleData";
 const money = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 const clean = (text) => String(text ?? "").trim().toLowerCase();
 
-export default function PaySupplier({ supplier, setSuppliers, onClose, onPaid }) {
+export default function PaySupplier({ supplier, setSuppliers, onClose, onPaid, onPay }) {
   const [purchases, setPurchases] = useStored("purchases", initialPurchases);
   const addPayment = useAddPayment();
   const [amount, setAmount] = useState(String(round2(supplier.outstanding)));
   const [method, setMethod] = useState("Cash");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   const value = round2(amount);
   const valid = value > 0 && value <= round2(supplier.outstanding);
@@ -26,6 +28,20 @@ export default function PaySupplier({ supplier, setSuppliers, onClose, onPaid })
     if (!valid) return;
 
     if (!(await askConfirm(`Pay ₹${value} to ${supplier.name}?`))) return;
+
+    if (onPay) {
+      setBusy(true);
+      try {
+        await onPay(supplier, value, method);
+      } catch (e) {
+        setError(e.message);
+        setBusy(false);
+        return;
+      }
+      onPaid(`${money(value)} paid to ${supplier.name}.`, supplierPaymentMessage(supplier, value, method));
+      onClose();
+      return;
+    }
 
     const payment = { party: supplier.name, transactionType: "Purchase", type: "Supplier Payment", method };
     let left = value;
@@ -85,11 +101,13 @@ export default function PaySupplier({ supplier, setSuppliers, onClose, onPaid })
           </select>
         </FormGroup>
 
+        {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+
         {valid && <p className="text-xs text-slate-500">Balance after payment: {money(round2(supplier.outstanding - value))}</p>}
 
         <div className="flex justify-end gap-2.5 border-t border-slate-200 pt-3">
           <button type="button" className={btnSecondary} onClick={onClose}>Cancel</button>
-          <button type="submit" className={btnPrimary} disabled={!valid}>Pay Now</button>
+          <button type="submit" className={btnPrimary} disabled={!valid || busy}>Pay Now</button>
         </div>
       </form>
     </Modal>

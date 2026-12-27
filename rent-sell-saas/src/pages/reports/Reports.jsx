@@ -25,6 +25,9 @@ import {
   tdClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import { useServerSales } from "../../data/serverSales";
+import { useServerRentals } from "../../data/serverRentals";
+import { useServerExpenses } from "../../data/serverExpenses";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import { initialSales, initialRentals, initialPurchases, initialExpenses } from "../../data/sampleData";
 
@@ -39,10 +42,17 @@ const money = (amount) =>
   }).format(amount || 0);
 
 export default function Reports() {
-  const [sales] = useStored("sales", initialSales);
-  const [rentals] = useStored("rentals", initialRentals);
+  const [localSales] = useStored("sales", initialSales);
+  const [localRentals] = useStored("rentals", initialRentals);
+  const [loadError, setLoadError] = useState("");
+  const shop = useServerSales(setLoadError);
+  const hire = useServerRentals(setLoadError, { all: true });
+  const sales = shop.active ? shop.sales : localSales;
+  const rentals = shop.active ? hire.rentals : localRentals;
+  const spend = useServerExpenses(setLoadError);
+  const expenses = spend.active ? spend.expenses : localExpenses;
   const [purchases] = useStored("purchases", initialPurchases);
-  const [expenses] = useStored("expenses", initialExpenses);
+  const [localExpenses] = useStored("expenses", initialExpenses);
 
   const records = useMemo(() => {
     const row = (type, id, date, party, amount, status) => ({ id, reference: id, type, date, party, amount, status });
@@ -201,6 +211,7 @@ export default function Reports() {
 
   return (
     <div className={pageStack}>
+      {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
       {/* HEADER */}
 
       <PageHeader

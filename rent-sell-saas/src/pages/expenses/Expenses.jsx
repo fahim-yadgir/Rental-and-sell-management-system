@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   Download,
+  Upload,
   Eye,
   Edit,
   Trash2,
@@ -24,6 +25,9 @@ import {
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
+import { useServerExpenses } from "../../data/serverExpenses";
+import { useServerProducts } from "../../data/serverProducts";
+import { parseExpenseFile } from "../../utils/expenseImport";
 import { initialProducts } from "../../data/sampleData";
 import { initialExpenses } from "../../data/sampleData";
 
@@ -40,6 +44,8 @@ const categories = [
 ];
 
 const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"];
+
+const NEW_METHOD = "__new__";
 
 const emptyForm = () => ({
   title: "",
@@ -104,7 +110,7 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 }
 
 export default function Expenses() {
-  const [expenses, setExpenses] = useStored("expenses", initialExpenses);
+  const [localExpenses, setExpenses] = useStored("expenses", initialExpenses);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
 
@@ -113,8 +119,16 @@ export default function Expenses() {
   const [editingExpense, setEditingExpense] = useState(null);
 
   const [form, setForm] = useState(emptyForm);
-  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [toast, setToast] = useState("");
+  // Signed-in owners keep expenses on the backend
+  const server = useServerExpenses(setToast);
+  const expenses = server.active ? server.expenses : localExpenses;
+  const catalogue = useServerProducts(setToast);
+  const products = catalogue.active ? catalogue.products : localProducts;
+  const [importing, setImporting] = useState(false);
+  const allCategories = [...new Set([...categories, ...expenses.map((e) => e.category)])];
+  const customMethods = [...new Set(expenses.map((e) => e.method))].filter((m) => !paymentMethods.includes(m));
 
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -142,7 +156,7 @@ export default function Expenses() {
 
       return matchesSearch && matchesCategory;
     });
-  }, [expenses, search, categoryFilter, dateFilter]);
+  }, [expenses, search, categoryFilter, dateFilter, methodFilter]);
 
   const totalExpenses = datedExpenses.reduce(
     (sum, expense) => sum + Number(expense.amount),
@@ -168,6 +182,7 @@ export default function Expenses() {
       amount: String(expense.amount),
       date: expense.date,
       method: expense.method,
+      customMethod: "",
       reference: expense.reference || "",
       notes: expense.notes || "",
       productId: expense.productId || "",
@@ -194,18 +209,36 @@ export default function Expenses() {
       return;
     }
 
+    const method = form.method === NEW_METHOD ? (form.customMethod ?? "").trim() : form.method;
+    if (!method) {
+      notify("Enter the payment method name.");
+      return;
+    }
+
     const expenseData = {
       title: form.title.trim(),
       category: form.category,
       amount: Number(form.amount),
       date: form.date,
-      method: form.method,
+      method,
       reference: form.reference.trim(),
       notes: form.notes.trim(),
       productId: form.productId,
     };
 
     if (!(await askConfirm(editingExpense ? "Save changes to this expense?" : "Add this expense?"))) return;
+
+    if (server.active) {
+      try {
+        await server.save(expenseData, editingExpense);
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+      notify("Expense saved.");
+      closeForm();
+      return;
+    }
 
     if (editingExpense) {
       setExpenses((previous) =>
@@ -238,12 +271,47 @@ export default function Expenses() {
 
     if (!confirmed) return;
 
+    if (server.active) {
+      try {
+        await server.remove(expense);
+        setSelectedExpense(null);
+        notify("Expense deleted successfully.");
+      } catch (error) {
+        notify(error.message);
+      }
+      return;
+    }
+
     setExpenses((previous) =>
       previous.filter((item) => item.id !== expense.id)
     );
 
     setSelectedExpense(null);
     notify("Expense deleted successfully.");
+  };
+
+  const importFile = async (event) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const { rows, errors } = parseExpenseFile(await file.text(), products);
+      if (!rows.length) {
+        setToast(errors[0] ?? "No expenses found in this file.");
+        return;
+      }
+      const warning = errors.length ? ` ${errors.length} row(s) cannot be read and will be left out (first: ${errors[0]}).` : "";
+      if (!(await askConfirm(`Import ${rows.length} expenses into the current branch?${warning}`))) return;
+      setImporting(true);
+      const { added, skipped, failed } = await server.importRows(rows);
+      // Stays on screen until the next message, so failures can be read
+      setToast(`Imported ${added}. Already imported: ${skipped}. Failed: ${failed.length}${failed.length ? ` (${failed[0]})` : ""}.`);
+    } catch (error) {
+      setToast(error.message);
+    } finally {
+      setImporting(false);
+      input.value = "";
+    }
   };
 
   const exportCSV = () => {
@@ -256,6 +324,7 @@ export default function Expenses() {
       "Payment Method",
       "Reference",
       "Notes",
+      "Product",
     ];
 
     const rows = filteredExpenses.map((expense) => [
@@ -267,6 +336,7 @@ export default function Expenses() {
       expense.method,
       expense.reference,
       expense.notes,
+      products.find((p) => p.id === expense.productId)?.name ?? "",
     ]);
 
     const csv = [headers, ...rows]
@@ -321,6 +391,14 @@ export default function Expenses() {
             Export
           </button>
 
+          {server.active && (
+            <label className={`${btnSecondary} cursor-pointer`}>
+              <Upload size={16} />
+              {importing ? "Importing…" : "Import"}
+              <input type="file" accept=".csv,.json" className="sr-only" disabled={importing} onChange={importFile} />
+            </label>
+          )}
+
           <button className={btnPrimary} onClick={openCreate}>
             <Plus size={16} />
             Add Expense
@@ -330,7 +408,7 @@ export default function Expenses() {
 
       <div className="flex flex-wrap items-center gap-3">
         <DateFilter value={dateFilter} onChange={setDateFilter} />
-        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} extra={["Cash + Online", ...customMethods]} />
       </div>
 
       {/* SUMMARY CARDS */}
@@ -401,7 +479,7 @@ export default function Expenses() {
           >
             <option value="all">All Categories</option>
 
-            {categories.map((category) => (
+            {allCategories.map((category) => (
               <option key={category} value={category}>
                 {category}
               </option>
@@ -521,6 +599,7 @@ export default function Expenses() {
             <FormGroup label="Expense Title *">
               <input
                 required
+                maxLength={150}
                 value={form.title}
                 onChange={setField("title")}
                 placeholder="Enter expense title"
@@ -534,7 +613,7 @@ export default function Expenses() {
                 onChange={setField("category")}
                 className={formInput}
               >
-                {categories.map((category) => (
+                {allCategories.map((category) => (
                   <option key={category} value={category}>
                     {category}
                   </option>
@@ -571,14 +650,22 @@ export default function Expenses() {
                 onChange={setField("method")}
                 className={formInput}
               >
-                {paymentMethods.map((method) => (
+                {[...paymentMethods, ...customMethods].map((method) => (
                   <option key={method}>{method}</option>
                 ))}
+                <option value={NEW_METHOD}>Add your own…</option>
               </select>
             </FormGroup>
 
+            {form.method === NEW_METHOD && (
+              <FormGroup label="Payment method name *">
+                <input required maxLength={40} value={form.customMethod ?? ""} onChange={setField("customMethod")} className={formInput} />
+              </FormGroup>
+            )}
+
             <FormGroup label="Transaction Reference">
               <input
+                maxLength={100}
                 value={form.reference}
                 onChange={setField("reference")}
                 placeholder="Optional transaction ID"
@@ -599,6 +686,7 @@ export default function Expenses() {
               <FormGroup label="Notes">
                 <textarea
                   rows="3"
+                  maxLength={2000}
                   value={form.notes}
                   onChange={setField("notes")}
                   placeholder="Additional information..."

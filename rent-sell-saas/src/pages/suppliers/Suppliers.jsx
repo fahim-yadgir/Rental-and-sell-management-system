@@ -30,6 +30,7 @@ import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
 import { useSupplierTotals } from "../../data/shop";
+import { useServerSuppliers } from "../../data/serverSuppliers";
 import { initialSuppliers } from "../../data/sampleData";
 
 const emptyForm = {
@@ -102,7 +103,7 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 
 export default function Suppliers() {
   const [savedSuppliers, setSuppliers] = useStored("suppliers", initialSuppliers);
-  const suppliers = useSupplierTotals(savedSuppliers);
+  const localSuppliers = useSupplierTotals(savedSuppliers);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 
@@ -114,6 +115,17 @@ export default function Suppliers() {
   const [toast, setToast] = useState("");
   const [share, setShare] = useState(null);
   const [payingSupplier, setPayingSupplier] = useState(null);
+  // Signed-in owners keep suppliers on the backend
+  const server = useServerSuppliers(setToast);
+  const suppliers = server.active ? server.suppliers : localSuppliers;
+  // Suppliers saved in this browser that the server does not have yet
+  const notCopied = server.active && server.loaded ? savedSuppliers.filter((s) => !server.has(s)) : [];
+
+  const copyOld = async () => {
+    if (!(await askConfirm(`Copy ${notCopied.length} suppliers saved in this browser? Contact details only; old balances are not copied.`))) return;
+    const { added, failed } = await server.copy(notCopied);
+    setToast(`Copied ${added}. Failed: ${failed.length}${failed.length ? ` (${failed[0]})` : ""}.`);
+  };
 
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -202,7 +214,16 @@ export default function Suppliers() {
 
     if (!(await askConfirm(editingSupplier ? "Save changes to this supplier?" : "Add this supplier?"))) return;
 
-    if (editingSupplier) {
+    if (server.active) {
+      try {
+        await server.save(form, editingSupplier);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+      setShare(contactMessage(form, "supplier"));
+      showToast("Supplier saved.");
+    } else if (editingSupplier) {
       setSuppliers((previous) =>
         previous.map((supplier) =>
           supplier.id === editingSupplier.id
@@ -238,7 +259,14 @@ export default function Suppliers() {
 
     if (!confirmed) return;
 
-    setSuppliers((previous) =>
+    if (server.active) {
+      try {
+        await server.remove(supplier);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+    } else setSuppliers((previous) =>
       previous.filter((item) => item.id !== supplier.id)
     );
 
@@ -328,6 +356,12 @@ export default function Suppliers() {
             <Download size={16} />
             Export CSV
           </button>
+
+          {notCopied.length > 0 && (
+            <button className={btnSecondary} onClick={copyOld}>
+              Copy {notCopied.length} from this browser
+            </button>
+          )}
 
           <button className={btnPrimary} onClick={openAddForm}>
             <UserPlus size={16} />
@@ -631,6 +665,7 @@ export default function Suppliers() {
       {payingSupplier && (
         <PaySupplier
           supplier={payingSupplier}
+          onPay={server.active ? server.pay : undefined}
           setSuppliers={setSuppliers}
           onClose={() => setPayingSupplier(null)}
           onPaid={(text, details) => {

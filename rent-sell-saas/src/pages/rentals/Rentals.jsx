@@ -2,6 +2,7 @@ import { useServerRentals } from "../../data/serverRentals";
 import { currency, round2, escapeHtml, localISO } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { useCan } from "../../data/useCan";
+import { useShopSettings } from "../../data/serverShop";
 import PartialReturn from "../../components/ui/PartialReturn";
 import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
@@ -171,13 +172,15 @@ export default function Rentals() {
   // One page for owner and staff: staff are limited by their permissions
   const isOwner = useAuth().user?.role !== "staff";
   const can = useCan();
-  const mayCreate = can("rentals", "create");
+  const maySell = can("rentals", "create");
   const mayCollect = can("rentals", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
   const [localRentals, setRentals] = useStored("rentals", initialRentals);
   // Signed-in owners use the backend; other sessions keep browser storage
   const server = useServerRentals((message) => notify(message));
+  // A bill needs a product list, so creating one also needs product access
+  const mayCreate = maySell && server.mayViewProducts !== false;
   const rentals = server.active ? server.rentals : localRentals;
   const [today] = useState(() => localISO());
 
@@ -190,7 +193,8 @@ export default function Rentals() {
   const payments = server.active ? server.payments : localPayments;
   const editing = rentals.find((r) => r.id === editingId) || null;
   const rentable = products.filter((p) => p.type !== "Sell");
-  const [settings] = useStored("settings", defaultSettings);
+  const [savedSettings] = useStored("settings", defaultSettings);
+  const settings = useShopSettings(savedSettings);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
@@ -366,9 +370,11 @@ export default function Rentals() {
   const openCreate = () => {
     setNewMethod("Cash");
     setNewCash("");
-    const { enabled, gstRate } = settings.tax;
+    const { enabled, gstRate, pricesIncludeTax } = server.active && !isOwner
+      ? { enabled: server.tax?.enabled, gstRate: (server.tax?.rateBp ?? 0) / 100, pricesIncludeTax: server.tax?.included }
+      : settings.tax;
     setForm({ ...emptyForm(), period: { Weekly: "1w", Monthly: "1m" }[settings.rental.defaultUnit] ?? "custom",
-      returnDate: { Weekly: endDate(localISO(), "1w"), Monthly: endDate(localISO(), "1m") }[settings.rental.defaultUnit] ?? "", taxRate: enabled ? Number(gstRate) || 0 : 0, taxIncluded: !!settings.tax.pricesIncludeTax });
+      returnDate: { Weekly: endDate(localISO(), "1w"), Monthly: endDate(localISO(), "1m") }[settings.rental.defaultUnit] ?? "", taxRate: enabled ? Number(gstRate) || 0 : 0, taxIncluded: !!pricesIncludeTax });
     setEditingId(null);
     setShowCreate(true);
   };
@@ -974,6 +980,12 @@ export default function Rentals() {
 )}
       </PageHeader>
 
+      {maySell && !mayCreate && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          You can view records, but creating a bill needs access to Products. Ask your shop owner.
+        </p>
+      )}
+
       {server.active && server.hasMore && (
         <button type="button" className={`${btnSecondary} self-start`} onClick={server.loadMore}>
           Load more rentals
@@ -1421,6 +1433,7 @@ export default function Rentals() {
                   min="0"
                   max="100"
                   value={form.taxRate}
+                  disabled={server.active && !isOwner}
                   onChange={setField("taxRate")}
                   className={formInput}
                 />

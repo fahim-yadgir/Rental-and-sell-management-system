@@ -2,6 +2,7 @@ import { useServerSales } from "../../data/serverSales";
 import { currency, round2, escapeHtml } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { useCan } from "../../data/useCan";
+import { useShopSettings } from "../../data/serverShop";
 import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
@@ -92,7 +93,7 @@ export default function Sales() {
   // One page for owner and staff: staff are limited by their permissions
   const isOwner = useAuth().user?.role !== "staff";
   const can = useCan();
-  const mayCreate = can("sales", "create");
+  const maySell = can("sales", "create");
   const mayCollect = can("sales", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
@@ -100,6 +101,8 @@ export default function Sales() {
   const [toast, setToast] = useState("");
   // Signed-in owners use the backend; other sessions keep browser storage
   const server = useServerSales(setToast, statusFor);
+  // A bill needs a product list, so creating one also needs product access
+  const mayCreate = maySell && server.mayViewProducts !== false;
   const sales = server.active ? server.sales : localSales;
   // Same key as the Products page, so stock stays in step
   const [localProducts, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
@@ -123,7 +126,8 @@ export default function Sales() {
   const canSell = (p) =>
     Math.max(0, p.quantity - rentedUnits(rentals, p.id, today, "9999-12-31", today)) +
     unitsOn(editing, p.id);
-  const [settings, setSettings] = useStored("settings", defaultSettings);
+  const [savedSettings, setSettings] = useStored("settings", defaultSettings);
+  const settings = useShopSettings(savedSettings);
   const [search, setSearch] = useState("");
   const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
@@ -310,8 +314,10 @@ export default function Sales() {
   const openCreate = () => {
     setNewMethod("Cash");
     setNewCash("");
-    const { enabled, gstRate } = settings.tax;
-    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0, taxIncluded: !!settings.tax.pricesIncludeTax });
+    const { enabled, gstRate, pricesIncludeTax } = server.active && !isOwner
+      ? { enabled: server.tax?.enabled, gstRate: (server.tax?.rateBp ?? 0) / 100, pricesIncludeTax: server.tax?.included }
+      : settings.tax;
+    setForm({ ...emptyForm(), taxRate: enabled ? Number(gstRate) || 0 : 0, taxIncluded: !!pricesIncludeTax });
     setEditingId(null);
     setShowCreate(true);
   };
@@ -762,6 +768,12 @@ export default function Sales() {
 )}
       </PageHeader>
 
+      {maySell && !mayCreate && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          You can view records, but creating a bill needs access to Products. Ask your shop owner.
+        </p>
+      )}
+
       {isOwner && (
         <>
       <div className="flex flex-wrap items-center gap-3">
@@ -1095,6 +1107,7 @@ export default function Sales() {
                   min="0"
                   max="100"
                   value={form.taxRate}
+                  disabled={server.active && !isOwner}
                   onChange={setField("taxRate")}
                   className={formInput}
                 />

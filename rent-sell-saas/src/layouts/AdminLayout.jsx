@@ -30,7 +30,7 @@ export default function AdminLayout() {
         />
 
         <main className="min-w-0 flex-1 p-4 md:p-6">
-          {["/products", "/sales", "/rentals"].includes(pathname) && <ServerBranchPicker />}
+          {(["/products", "/sales", "/rentals", "/spending", "/payments"].includes(pathname) || (pathname === "/dashboard" && user?.role === "staff")) && <ServerBranchPicker />}
           <Suspense fallback={<p className="p-4 text-sm text-slate-500">Loading…</p>}>
             <Outlet />
           </Suspense>

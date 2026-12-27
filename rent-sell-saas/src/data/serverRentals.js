@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { loadBranches, fetchAll } from "./serverBranch";
 import { useServerProducts } from "./serverProducts";
+import { useAuth } from "../context/AuthContext";
 
 const rupees = (paise) => paise / 100;
 const paise = (value) => Math.round(Number(value || 0) * 100);
@@ -31,24 +32,33 @@ function shape(rental, customer, nameOf) {
     returned: !active, cancelled: rental.status === "cancelled", returnedOn: active ? undefined : day(rental.updatedAt),
     depositRefunded: rental.payments.some((p) => p.kind === "deposit_refund"),
     items: rental.items.map((item) => ({
-      productId: item.productId, name: nameOf(item.productId), quantity: item.quantity,
+      productId: item.productId, name: item.productName ?? nameOf(item.productId), quantity: item.quantity,
       returnedQty: item.returnedQty, rate: rupees(item.pricePaise),
     })),
   };
 }
 
-export function useServerRentals(onError) {
+export function useServerRentals(onError, { all = false } = {}) {
   const { active, products, reload } = useServerProducts(onError);
+  const { user } = useAuth();
+  const isStaff = user?.role === "staff";
+  // Staff may lack access to these records or to products; skip what the server would refuse
+  const mayView = !isStaff || !!user?.permissions?.rentals?.view;
+  const mayViewProducts = !isStaff || !!user?.permissions?.products?.view;
+  const [tax, setTax] = useState(null);
+  useEffect(() => {
+    if (active && (!isStaff || user?.permissions?.sales?.view)) api("/sales/tax-settings").then(setTax).catch(() => {});
+  }, [active]);
   const [data, setData] = useState({ rentals: [], payments: [], customers: [], branchId: "", hasMore: false });
-  const [pages, setPages] = useState(1);
+  const [pages, setPages] = useState(all ? Infinity : 1);
 
   const load = useCallback(async () => {
     const [customers, current, removed, { branchId }] = await Promise.all([
-      fetchAll("/customers"), fetchAll("/products"), fetchAll("/products?status=inactive"), loadBranches(),
+      fetchAll("/customers").catch(() => []), mayViewProducts ? fetchAll("/products") : [], mayViewProducts ? fetchAll("/products?status=inactive") : [], loadBranches(),
     ]);
     // 50 bookings per page; "Load more" adds a page
     const list = [];
-    let hasMore = true;
+    let hasMore = mayView;
     for (let page = 0; page < pages && hasMore; page++) {
       const rows = await api(`/rentals?limit=50&offset=${page * 50}`);
       list.push(...rows);
@@ -65,7 +75,7 @@ export function useServerRentals(onError) {
         transactionType: "Rental", status: "Completed",
       })));
     setData({ rentals, payments, customers, branchId, hasMore });
-  }, [pages]);
+  }, [pages, mayView, mayViewProducts]);
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
@@ -92,7 +102,8 @@ export function useServerRentals(onError) {
   // Tax setting, customer and lines shared by create and edit
   async function prepare(form) {
     const digits = form.phone.replace(/\D/g, "").slice(-10);
-    await send("/sales/tax-settings", "PUT", { enabled: Number(form.taxRate) > 0, rateBp: Math.round(Number(form.taxRate || 0) * 100), included: !!form.taxIncluded });
+    // Only the owner may change tax and late fee settings
+    if (!isStaff) await send("/sales/tax-settings", "PUT", { enabled: Number(form.taxRate) > 0, rateBp: Math.round(Number(form.taxRate || 0) * 100), included: !!form.taxIncluded });
     const found = (await api(`/customers?limit=50&search=${digits}`)).find((c) => c.phone === digits);
     const customerId = (found ?? (await send("/customers", "POST", { name: form.customer, phone: digits }))).id;
     const lines = {};
@@ -134,7 +145,7 @@ export function useServerRentals(onError) {
 
   const giveBack = (rental, items, extra) => run(() => send(`/rentals/${rental.serverId}/returns`, "POST", { items, ...extra }));
   const returnAll = (rental, { lateFee, gracePeriod, lateFeeRate, keep }) => run(async () => {
-    await send("/rentals/settings", "PUT", { lateFeePaisePerDay: paise(lateFeeRate), graceDays: Math.trunc(Number(gracePeriod) || 0) });
+    if (!isStaff) await send("/rentals/settings", "PUT", { lateFeePaisePerDay: paise(lateFeeRate), graceDays: Math.trunc(Number(gracePeriod) || 0) });
     const items = rental.items.filter((i) => i.quantity > i.returnedQty).map((i) => ({ productId: i.productId, quantity: i.quantity - i.returnedQty }));
     await send(`/rentals/${rental.serverId}/returns`, "POST", { items, lateFeePaise: paise(lateFee), keepDepositPaise: paise(keep) });
   });
@@ -147,5 +158,5 @@ export function useServerRentals(onError) {
   };
   const cancel = (rental) => run(() => send(`/rentals/${rental.serverId}/cancel`, "POST", {}));
 
-  return { active, products, ...data, loadMore, update, remove, extend, create, pay, returnAll, returnSome, cancel };
+  return { active, products, mayViewProducts, ...data, tax, loadMore, update, remove, extend, create, pay, returnAll, returnSome, cancel };
 }

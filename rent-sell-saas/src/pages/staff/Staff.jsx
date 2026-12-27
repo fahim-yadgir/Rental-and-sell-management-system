@@ -46,6 +46,7 @@ import {
   toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
+import { useServerStaff } from "../../data/serverStaff";
 import { STAFF_SCREENS, ACTION_LABELS, standardStaffPermissions, getCurrentPlan, getStaffLimit } from "../../utils/permissions";
 import { initialStaff } from "../../data/sampleData";
 
@@ -58,7 +59,7 @@ const emptyForm = {
 };
 
 export default function Staff() {
-  const [staff, setStaff] = useStored("staff", initialStaff);
+  const [localStaff, setStaff] = useStored("staff", initialStaff);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [showModal, setShowModal] = useState(false);
@@ -67,6 +68,9 @@ export default function Staff() {
   const [form, setForm] = useState(emptyForm);
   const [toast, setToast] = useState("");
   const [share, setShare] = useState(null);
+  // Signed-in owners manage staff on the backend
+  const server = useServerStaff(setToast);
+  const staff = server.active ? server.staff : localStaff;
 
   const showToast = (message) => {
     setToast(message);
@@ -99,7 +103,8 @@ export default function Staff() {
   const plan = getCurrentPlan();
   const staffLimit = getStaffLimit(plan);
   const limitReached = () => {
-    if (activeCount < staffLimit) return false;
+    // The server enforces its own plan limit
+    if (server.active || activeCount < staffLimit) return false;
     showToast(`${plan} plan allows ${staffLimit} active staff. Deactivate one or ask the super admin to increase your limit.`);
     return true;
   };
@@ -118,6 +123,7 @@ export default function Staff() {
       email: member.email,
       phone: member.phone,
       password: "",
+      branchIds: member.branchIds,
       permissions: member.permissions ?? standardStaffPermissions(),
     });
     setShowModal(true);
@@ -155,6 +161,20 @@ export default function Staff() {
 
     if (duplicateEmail) {
       showToast("This email address is already registered.");
+      return;
+    }
+
+    if (server.active) {
+      if (!(await askConfirm(editingStaff ? "Save changes to this staff member?" : "Add this staff member?"))) return;
+      try {
+        await server.save(form, editingStaff);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+      setShare(contactMessage(form, "staff"));
+      showToast("Staff member saved.");
+      closeModal();
       return;
     }
 
@@ -217,6 +237,16 @@ export default function Staff() {
 
     if (!(await askConfirm(`Change ${member.name} to ${newStatus}?`))) return;
 
+    if (server.active) {
+      try {
+        await server.setStatus(member, newStatus);
+        showToast(`${member.name} account ${newStatus.toLowerCase()}.`);
+      } catch (error) {
+        showToast(error.message);
+      }
+      return;
+    }
+
     setStaff((previous) =>
       previous.map((item) =>
         item.id === member.id
@@ -236,6 +266,18 @@ export default function Staff() {
     );
 
     if (!confirmed) return;
+
+    // The server keeps the record and switches the account off
+    if (server.active) {
+      try {
+        await server.setStatus(member, "Inactive");
+        setShowDetails(null);
+        showToast("Staff account deactivated.");
+      } catch (error) {
+        showToast(error.message);
+      }
+      return;
+    }
 
     setStaff((previous) =>
       previous.filter((item) => item.id !== member.id)
@@ -538,6 +580,30 @@ export default function Staff() {
                 Choose what this staff member can do below. Owner-only pages always stay restricted.
               </span>
             </div>
+
+            {server.active && (
+              <fieldset className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-700">
+                <legend className="mb-2 font-semibold">Branches this person can use</legend>
+                {server.branches.map((branch) => {
+                  const chosen = form.branchIds ?? [server.currentBranch];
+                  return (
+                    <label key={branch.id} className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={chosen.includes(branch.id)}
+                        onChange={(e) =>
+                          setForm((current) => ({
+                            ...current,
+                            branchIds: e.target.checked ? [...chosen, branch.id] : chosen.filter((id) => id !== branch.id),
+                          }))
+                        }
+                      />
+                      {branch.name}
+                    </label>
+                  );
+                })}
+              </fieldset>
+            )}
 
             <fieldset className="flex flex-col gap-2 text-xs text-slate-700">
               <legend className="mb-2 font-semibold">Permissions</legend>
