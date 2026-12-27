@@ -85,8 +85,13 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
         if (!product) throw missing("Product");
         if (product.status !== "active" || product.type === "sell") throw bad("NOT_FOR_RENT", `${product.name} is not for rent.`);
         depositPaise += product.depositPaise * quantity;
-        return { productId, quantity, pricePaise: product.rentPricePaise };
+        const own = items.find((i) => i.productId === productId).pricePaise;
+        if (own !== undefined && user.role !== "owner" && own !== product.rentPricePaise) {
+          throw new AppError(403, "FORBIDDEN", "Only the owner can change the price.");
+        }
+        return { productId, quantity, pricePaise: own ?? product.rentPricePaise };
       });
+      if (input.depositPaise !== undefined) depositPaise = input.depositPaise; // the deposit agreed on the bill
       const subtotalPaise = lines.reduce((sum, l) => sum + l.quantity * l.pricePaise * days, 0);
       if (discountPaise > subtotalPaise) throw bad("BAD_DISCOUNT", "The discount is more than the bill.");
       const { taxPaise, totalPaise } = taxFor(subtotalPaise - discountPaise, (await settings()).tax);
@@ -136,7 +141,51 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
     },
 
     // The last return adds late fee and damage, then settles the deposit
-    async returnItems(key, id, { items, damagePaise, refundMethod }) {
+    async update(key, id, input) {
+      const rental = await active(id);
+      if (rental.items.some((i) => i.returnedQty)) throw bad("PARTLY_RETURNED", "Items were already returned, so it cannot be edited.");
+      const { customerId, startDate, dueDate, items, discountPaise, depositPaise, refundMethod } = input;
+      await find(s.customers, customerId, "Customer");
+      if (dueDate < startDate || (startDate !== rental.startDate && startDate < today())) throw bad("BAD_DATES", "Check the start and return dates.");
+
+      const found = await rentals.productsByIds(items.map((i) => i.productId));
+      const lines = items.map(({ productId, quantity, pricePaise }) => {
+        const product = found.find((p) => p.id === productId);
+        if (!product) throw missing("Product");
+        return { productId, quantity, pricePaise: pricePaise ?? product.rentPricePaise };
+      });
+      const days = Math.max(1, daysBetween(startDate, dueDate));
+      const subtotalPaise = lines.reduce((sum, l) => sum + l.quantity * l.pricePaise * days, 0);
+      if (discountPaise > subtotalPaise) throw bad("BAD_DISCOUNT", "The discount is more than the bill.");
+      const { taxPaise, totalPaise } = taxFor(subtotalPaise - discountPaise, (await settings()).tax);
+
+      // Money above the new bill or deposit is recorded as refunded
+      const extra = Math.max(0, rental.paidPaise - totalPaise);
+      const extraDeposit = Math.max(0, rental.depositHeldPaise - depositPaise);
+      const payments = [
+        ...(extra ? [money(extra, refundMethod, "refund", "out")] : []),
+        ...(extraDeposit ? [money(extraDeposit, refundMethod, "deposit_refund", "out")] : []),
+      ];
+      const changes = {
+        customerId, startDate, dueDate, subtotalPaise, discountPaise, taxPaise, totalPaise, depositPaise,
+        paidPaise: rental.paidPaise - extra,
+      };
+      await guarded(() => rentals.update({ guard: { userId: user.id, key }, rental, changes, items: lines, payments }));
+      await log("rental.update", { rentalId: id });
+      return get(id);
+    },
+
+    async remove(id) {
+      const rental = await get(id);
+      await rentals.remove(rental);
+      await log("rental.delete", { number: rental.number, totalPaise: rental.totalPaise, paidPaise: rental.paidPaise });
+      return { deleted: true };
+    },
+
+    async returnItems(key, id, { items, damagePaise, refundMethod, lateFeePaise: agreedFee, keepDepositPaise }) {
+      if (keepDepositPaise && user.role !== "owner") throw new AppError(403, "FORBIDDEN", "Only the owner can keep a deposit.");
+      // Only the owner may change the calculated late fee
+      if (agreedFee !== undefined && user.role !== "owner") throw new AppError(403, "FORBIDDEN", "Only the owner can change the late fee.");
       const rental = await active(id);
       const lines = items.map(({ productId, quantity }) => {
         const item = rental.items.find((i) => i.productId === productId);
@@ -145,16 +194,20 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
       });
       const out = rental.items.reduce((sum, i) => sum + i.quantity - i.returnedQty, 0);
       const final = out === lines.reduce((sum, l) => sum + l.quantity, 0);
-      if (!final && damagePaise) throw bad("NOT_FINAL", "Enter damage charges with the final return.");
+      if (!final && (damagePaise || keepDepositPaise)) throw bad("NOT_FINAL", "Enter damage charges with the final return.");
 
       let changes = { status: "active" };
       const payments = [];
       if (final) {
         const { lateFeePaisePerDay = 0, graceDays = 0 } = (await settings()).rental ?? {};
         const late = Math.max(0, daysBetween(rental.dueDate, today()));
-        const lateFeePaise = late > graceDays ? late * lateFeePaisePerDay : 0;
-        const totalPaise = rental.totalPaise + lateFeePaise + damagePaise;
-        const applied = Math.min(rental.depositHeldPaise, totalPaise - rental.paidPaise);
+        const lateFeePaise = agreedFee ?? Math.max(0, late - graceDays) * lateFeePaisePerDay;
+        let totalPaise = rental.totalPaise + lateFeePaise + damagePaise;
+        let applied = Math.min(rental.depositHeldPaise, totalPaise - rental.paidPaise);
+        if (keepDepositPaise > rental.depositHeldPaise - applied) throw bad("KEEP_TOO_HIGH", "You cannot keep more than the unused deposit.");
+        // A kept amount is charged on the bill and paid from the deposit
+        totalPaise += keepDepositPaise;
+        applied += keepDepositPaise;
         const refund = rental.depositHeldPaise - applied;
         changes = { status: "returned", lateFeePaise, totalPaise, paidPaise: rental.paidPaise + applied };
         if (applied) payments.push(money(applied, "deposit"), money(applied, "deposit", "deposit_applied", "out"));

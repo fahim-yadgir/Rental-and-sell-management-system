@@ -1,7 +1,7 @@
 // Talks to the SaudaShift backend. The session is a secure cookie set by the server.
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8787/api/v1";
 
-export async function api(path, { method = "GET", body, csrf } = {}) {
+export async function api(path, { method = "GET", body, csrf, key } = {}) {
   let res;
   try {
     res = await fetch(BASE + path, {
@@ -10,6 +10,7 @@ export async function api(path, { method = "GET", body, csrf } = {}) {
       headers: {
         ...(body && { "Content-Type": "application/json" }),
         ...(csrf && { "X-CSRF-Token": csrf }),
+        ...(key && { "Idempotency-Key": key }),
       },
       body: body && JSON.stringify(body),
     });

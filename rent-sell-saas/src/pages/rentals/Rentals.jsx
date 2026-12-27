@@ -1,3 +1,4 @@
+import { useServerRentals } from "../../data/serverRentals";
 import { currency, round2, escapeHtml, localISO } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { useCan } from "../../data/useCan";
@@ -174,13 +175,19 @@ export default function Rentals() {
   const mayCollect = can("rentals", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
-  const [rentals, setRentals] = useStored("rentals", initialRentals);
+  const [localRentals, setRentals] = useStored("rentals", initialRentals);
+  // Signed-in owners use the backend; other sessions keep browser storage
+  const server = useServerRentals((message) => notify(message));
+  const rentals = server.active ? server.rentals : localRentals;
   const [today] = useState(() => localISO());
 
-  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
-  const [customers] = useStored("customers", initialCustomers);
+  const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const products = server.active ? server.products : localProducts;
+  const [localCustomers] = useStored("customers", initialCustomers);
+  const customers = server.active ? server.customers : localCustomers;
   const [editingId, setEditingId] = useState(null);
-  const [payments, setPayments] = useStored("payments", initialPayments);
+  const [localPayments, setPayments] = useStored("payments", initialPayments);
+  const payments = server.active ? server.payments : localPayments;
   const editing = rentals.find((r) => r.id === editingId) || null;
   const rentable = products.filter((p) => p.type !== "Sell");
   const [settings] = useStored("settings", defaultSettings);
@@ -197,6 +204,8 @@ export default function Rentals() {
   const [selectedId, setSelectedId] = useState(null);
   const [returnId, setReturnId] = useState(null);
   const [refundDeposit, setRefundDeposit] = useState(true);
+  const [keepAmount, setKeepAmount] = useState(null); // null = all that is unused
+  const [extendDate, setExtendDate] = useState("");
   const [payAmount, setPayAmount] = useState("");
   const [payMethod, setPayMethod] = useState("Cash");
   const [cashPart, setCashPart] = useState("");
@@ -321,7 +330,7 @@ export default function Rentals() {
   // Units not booked by anyone else for the chosen dates
   const freeUnits = (product) => {
     const to = form.returnDate > form.startDate ? form.returnDate : form.startDate;
-    return Math.max(0, product.quantity - rentedUnits(rentals.filter((r) => r.id !== editingId), product.id, form.startDate, to, today));
+    return Math.max(0, product.quantity - rentedUnits(rentals.filter((r) => r.id !== editingId && (!server.active || r.branchId === server.branchId)), product.id, form.startDate, to, today));
   };
 
   const chooseProduct = (index, productId) => {
@@ -388,6 +397,16 @@ export default function Rentals() {
   const cancelRental = async (rental) => {
     const refund = rental.paid > 0 ? ` A refund of ₹${rental.paid} will be recorded.` : "";
     if (!await askConfirm(`Cancel ${rental.id}?${refund}`)) return;
+    if (server.active) {
+      try {
+        await server.cancel(rental);
+        notify("Rental cancelled.");
+        return true;
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+    }
     setRentals((previous) =>
       previous.map((r) =>
         r.id === rental.id ? { ...r, cancelled: true, returned: true, returnedOn: today } : r
@@ -406,6 +425,17 @@ export default function Rentals() {
 
   const deleteRental = async (rental) => {
     if (!await askConfirm(`Delete ${rental.id}? Its payment entries are removed too. This cannot be undone.`)) return;
+    if (server.active) {
+      try {
+        await server.remove(rental);
+        setSelectedId(null);
+        notify("Rental deleted.");
+        return true;
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+    }
     setPayments((previous) => previous.filter((x) => x.reference !== rental.id));
     setRentals((previous) => previous.filter((r) => r.id !== rental.id));
     setSelectedId(null);
@@ -505,6 +535,17 @@ export default function Rentals() {
         total,
       };
       if (!(await askConfirm(`Save changes to ${updated.id}?`))) return;
+      if (server.active) {
+        try {
+          await server.update(rentals.find((r) => r.id === updated.id), { ...form, deposit });
+          setShowCreate(false);
+          setEditingId(null);
+          notify("Rental updated.");
+        } catch (error) {
+          notify(error.message);
+        }
+        return;
+      }
 
       setRentals((previous) => previous.map((r) => (r.id === updated.id ? updated : r)));
       setPayments((previous) =>
@@ -522,6 +563,20 @@ export default function Rentals() {
     const cashNow = round2(newCash);
     if (split && !(cashNow > 0 && cashNow < paid)) {
       notify("Cash amount must be more than 0 and less than the amount paid.");
+      return;
+    }
+
+    if (server.active) {
+      if (!form.returnDate) return notify("Choose a return date.");
+      if (!/^[6-9]\d{9}$/.test(form.phone.replace(/\D/g, "").slice(-10))) return notify("Enter a 10-digit mobile number.");
+      if (!(await askConfirm(`Create this rental for ₹${total}?`))) return;
+      try {
+        const number = await server.create({ ...form, customer: form.customer.trim(), deposit, paid, method: newMethod, cashPart: cashNow });
+        setShowCreate(false);
+        notify(`Rental ${number} created.`);
+      } catch (error) {
+        notify(error.message);
+      }
       return;
     }
 
@@ -591,6 +646,18 @@ export default function Rentals() {
     }
 
     if (!(await askConfirm(`Record payment of ₹${amount}?`))) return;
+    if (server.active) {
+      try {
+        const split = payMethod === "Cash + Online";
+        if (split) await server.pay(selected, Number(cashPart), "Cash");
+        await server.pay(selected, split ? amount - Number(cashPart) : amount, split ? "Online" : payMethod);
+        setPayAmount("");
+        notify("Payment recorded.");
+      } catch (error) {
+        notify(error.message);
+      }
+      return;
+    }
 
     setRentals((previous) =>
       previous.map((rental) =>
@@ -623,14 +690,29 @@ export default function Rentals() {
   const suggestedFee = chargedDays * (Number(settings.rental.lateFee) || 0);
   const lateFee = Math.max(0, Number(feeOverride ?? suggestedFee) || 0);
 
+  // What is left of the deposit after the bill and late fee
+  const unusedDeposit = returning ? Math.max(0, round2((returning.depositHeld || 0) - (returning.billDue || 0) - lateFee)) : 0;
+  const keep = refundDeposit ? 0 : Math.min(unusedDeposit, Math.max(0, Number(keepAmount ?? unusedDeposit) || 0));
+
   const openReturn = (rental) => {
+    setKeepAmount(null);
     setFeeOverride(null);
     setReturnId(rental.id);
     setRefundDeposit(true);
   };
 
-  const confirmReturn = () => {
+  const confirmReturn = async () => {
     if (!returning) return;
+    if (server.active) {
+      try {
+        await server.returnAll(returning, { lateFee, gracePeriod: settings.rental.gracePeriod, lateFeeRate: settings.rental.lateFee, keep });
+        setReturnId(null);
+        notify("Rental marked as returned.");
+      } catch (error) {
+        notify(error.message);
+      }
+      return;
+    }
 
     setRentals((previous) =>
       previous.map((rental) =>
@@ -891,6 +973,12 @@ export default function Rentals() {
         </button>
 )}
       </PageHeader>
+
+      {server.active && server.hasMore && (
+        <button type="button" className={`${btnSecondary} self-start`} onClick={server.loadMore}>
+          Load more rentals
+        </button>
+      )}
 
       {isOwner && (
         <>
@@ -1648,6 +1736,24 @@ export default function Rentals() {
               Print Invoice
             </button>
 
+            {server.active && !selected.returned && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input type="date" aria-label="New return date" min={selected.returnDate} value={extendDate}
+                  onChange={(event) => setExtendDate(event.target.value)} className={`${formInput} w-40`} />
+                <button type="button" className={btnSecondary} disabled={!extendDate || extendDate <= selected.returnDate}
+                  onClick={async () => {
+                    try {
+                      await server.extend(selected, extendDate);
+                      setExtendDate("");
+                      notify("Rental extended.");
+                    } catch (error) {
+                      notify(error.message);
+                    }
+                  }}>
+                  Extend
+                </button>
+              </div>
+            )}
             {can("rentals", "returnRental") && !selected.returned && (
               <button
                 className={`${btnPrimary} w-full min-[481px]:w-auto`}
@@ -1701,6 +1807,7 @@ export default function Rentals() {
           )}
 
           {returning.deposit > 0 && (
+            <>
             <label className="mt-4 flex cursor-pointer items-center justify-center gap-2 text-xs text-slate-600">
               <input
                 type="checkbox"
@@ -1710,13 +1817,31 @@ export default function Rentals() {
               />
               Security deposit of {currency(returning.deposit)} refunded
             </label>
+              {server.active && !refundDeposit && (
+                <label className="mt-2 block text-xs text-slate-600">
+                  Amount to keep (unused deposit ₹{unusedDeposit}; the rest is refunded)
+                  <input type="number" min="0" max={unusedDeposit} value={keepAmount ?? unusedDeposit}
+                    onChange={(event) => setKeepAmount(event.target.value)} className={`${formInput} mt-1`} />
+                </label>
+              )}
+            </>
           )}
 
           {settings.rental.allowPartialReturn && (
             <PartialReturn
               key={returning.id}
               rental={returning}
-              onSave={(items) => {
+              onSave={async (items) => {
+                if (server.active) {
+                  try {
+                    await server.returnSome(returning, items);
+                    setReturnId(null);
+                    notify("Returned items saved.");
+                  } catch (error) {
+                    notify(error.message);
+                  }
+                  return;
+                }
                 setRentals((previous) => previous.map((r) => (r.id === returning.id ? { ...r, items } : r)));
                 notify("Returned items saved.");
               }}

@@ -24,7 +24,7 @@ export const subscriptionPayments = t_("subscription_payments", {
 export const products = t_("products", {
   code: str("code"), name: str("name"), category: optional("category"), type: str("type"),
   salePricePaise: num("sale_price_paise"), rentPricePaise: num("rent_price_paise"), depositPaise: num("deposit_paise"),
-  expiryDate: optional("expiry_date"), status: str("status").default("active"),
+  expiryDate: optional("expiry_date"), status: str("status").default("active"), extra: json("extra"),
 }, {}, (t) => [unique().on(t.shopId, t.code)]);
 
 const stock = () => ({ branchId: str("branch_id"), productId: str("product_id") });

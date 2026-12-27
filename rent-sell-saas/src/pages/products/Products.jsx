@@ -1,3 +1,4 @@
+import { useServerProducts } from "../../data/serverProducts";
 import { askConfirm } from "../../components/ui/Confirm";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -199,7 +200,7 @@ function Field({ label, required = false, full = false, children }) {
 
 export default function Products() {
   const { isStaff } = useAuth(); // staff can only view
-  const [products, setProducts] = useStored("products", initialProducts, STORAGE_KEY);
+  const [localProducts, setProducts] = useStored("products", initialProducts, STORAGE_KEY);
   const [rentals] = useStored("rentals", initialRentals);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
@@ -213,6 +214,9 @@ export default function Products() {
   const [showFilters, setShowFilters] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState("");
+  // Signed-in owners use the backend; demo sessions keep browser storage
+  const server = useServerProducts(setToast);
+  const products = server.active ? server.products : localProducts;
 
   useEffect(() => {
     if (!toast) return;
@@ -375,7 +379,15 @@ export default function Products() {
 
     if (!(await askConfirm(editingProduct ? "Save changes to this product?" : "Add this product?"))) return;
 
-    if (editingProduct) {
+    if (server.active) {
+      try {
+        await server.save(product, editingProduct);
+        setToast("Product saved.");
+      } catch (error) {
+        setToast(error.message);
+        return;
+      }
+    } else if (editingProduct) {
       setProducts((current) =>
         current.map((p) => (p.id === editingProduct.id ? product : p))
       );
@@ -389,7 +401,17 @@ export default function Products() {
     setEditingProduct(null);
   };
 
-  const deleteProduct = () => {
+  const deleteProduct = async () => {
+    if (server.active) {
+      try {
+        await server.remove(deleteTarget);
+        setToast("Product removed.");
+      } catch (error) {
+        setToast(error.message);
+      }
+      setDeleteTarget(null);
+      return;
+    }
     setProducts((current) =>
       current.filter((p) => p.id !== deleteTarget.id)
     );

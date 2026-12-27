@@ -10,6 +10,12 @@ const product = {
   type: z.enum(["sell", "rent", "both"]),
   salePricePaise: paise, rentPricePaise: paise, depositPaise: paise,
   expiryDate: z.union([z.literal(""), z.iso.date()]),
+  // Fields the website shows that the server does not calculate with
+  extra: z.strictObject({
+    brand: z.string().trim().max(60),
+    purchasePricePaise: paise,
+    customFields: z.array(z.record(z.string().max(40), z.union([z.string().max(200), z.number()]))).max(20),
+  }).partial().optional(),
 };
 
 export const catalogSchemas = {

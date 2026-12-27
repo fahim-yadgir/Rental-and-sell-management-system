@@ -1,3 +1,4 @@
+import { useServerSales } from "../../data/serverSales";
 import { currency, round2, escapeHtml } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { useCan } from "../../data/useCan";
@@ -95,16 +96,24 @@ export default function Sales() {
   const mayCollect = can("sales", "collectPayment");
   const addCustomer = useAddContact("customers");
   const addPayment = useAddPayment();
-  const [sales, setSales] = useStored("sales", initialSales);
+  const [localSales, setSales] = useStored("sales", initialSales);
+  const [toast, setToast] = useState("");
+  // Signed-in owners use the backend; other sessions keep browser storage
+  const server = useServerSales(setToast, statusFor);
+  const sales = server.active ? server.sales : localSales;
   // Same key as the Products page, so stock stays in step
-  const [products, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
-  const [customers] = useStored("customers", initialCustomers);
+  const [localProducts, setProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const products = server.active ? server.products : localProducts;
+  const [localCustomers] = useStored("customers", initialCustomers);
+  const customers = server.active ? server.customers : localCustomers;
   const sellable = products.filter((p) => p.type !== "Rent");
-  const [rentals] = useStored("rentals", initialRentals);
+  const [localRentals] = useStored("rentals", initialRentals);
+  const rentals = server.active ? [] : localRentals; // the server guards booked stock
   const today = new Date().toLocaleDateString("en-CA");
   // Stock minus units that are out, or booked, for rent
   const [editingId, setEditingId] = useState(null);
-  const [payments, setPayments] = useStored("payments", initialPayments);
+  const [localPayments, setPayments] = useStored("payments", initialPayments);
+  const payments = server.active ? server.payments : localPayments;
   const editing = sales.find((s) => s.id === editingId) || null;
   // Units of a product on a sale, which go back to stock if it is changed
   const unitsOn = (sale, id) =>
@@ -130,7 +139,6 @@ export default function Sales() {
   const [newCash, setNewCash] = useState("");
 
   const [form, setForm] = useState(emptyForm);
-  const [toast, setToast] = useState("");
   const [share, setShare] = useState(null);
 
   const selectedSale = sales.find((sale) => sale.id === selectedId) || null;
@@ -157,6 +165,17 @@ export default function Sales() {
   const cancelSale = async (sale) => {
     const refund = sale.paid > 0 ? ` Record a refund of ₹${sale.paid} to ${sale.customer}.` : "";
     if (!await askConfirm(`Cancel ${sale.id}? Stock will be returned.${refund}`)) return;
+
+    if (server.active) {
+      try {
+        await server.cancel(sale);
+        notify("Sale cancelled.");
+        return true;
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+    }
 
     setSales((previous) =>
       previous.map((s) => (s.id === sale.id ? { ...s, status: "cancelled" } : s))
@@ -408,6 +427,22 @@ export default function Sales() {
       return;
     }
 
+    if (server.active) {
+      const changed = form.items.find((item) => Number(item.price) !== products.find((p) => p.id === item.productId)?.sellingPrice);
+      if (changed) return notify("Change the selling price on the Products page first.");
+      if (form.date !== today) return notify("Online bills are saved with today's date.");
+      if (!/^[6-9]\d{9}$/.test(form.phone.replace(/\D/g, "").slice(-10))) return notify("Enter a 10-digit mobile number.");
+      if (!(await askConfirm(`Create sale for ₹${total}?`))) return;
+      try {
+        const number = await server.create({ ...form, customer: form.customer.trim(), paid, method: newMethod, cashPart: cashNow });
+        setShowCreate(false);
+        notify(`Sale ${number} created.`);
+      } catch (error) {
+        notify(error.message);
+      }
+      return;
+    }
+
     // Next number from Settings, skipping any already used
     let number = Number(settings.invoice.nextNumber) || 1;
     const invoiceId = () => `${settings.invoice.prefix}-${number}`;
@@ -467,6 +502,17 @@ export default function Sales() {
 
     if (!Number.isFinite(amount) || amount <= 0) {
       notify("Enter a valid payment amount.");
+      return;
+    }
+
+    if (server.active) {
+      try {
+        await server.pay(selectedSale, amount, payMethod);
+        setPayAmount("");
+        notify("Payment recorded.");
+      } catch (error) {
+        notify(error.message);
+      }
       return;
     }
 
@@ -854,7 +900,7 @@ export default function Sales() {
                     View
                   </button>
 
-                  {isOwner && (
+                  {isOwner && !server.active && (
 <>
 <button
                     className={`${iconButtonHover} disabled:cursor-not-allowed disabled:opacity-30`}

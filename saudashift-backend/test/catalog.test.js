@@ -110,3 +110,10 @@ test("a full page of products still shows correct stock", async () => {
   assert.equal(page.status, 200);
   assert.deepEqual([page.data.length, page.data.every((p) => p.quantity === 2)], [50, true]);
 });
+
+test("website-only fields are saved and limited", async () => {
+  const extra = { brand: "Sony", purchasePricePaise: 100, customFields: [{ key: "Colour", value: "Black" }] };
+  const made = await call(A, "POST", "/products", { ...camera, code: "EX1", extra });
+  assert.deepEqual(made.data.extra, extra);
+  assert.equal((await call(A, "PATCH", `/products/${made.data.id}`, { extra: { admin: true } })).status, 400);
+});

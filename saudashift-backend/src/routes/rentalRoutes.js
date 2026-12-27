@@ -33,6 +33,9 @@ rentalRoutes.put("/settings", requireRole("owner"), async (c) => ok(c, await ser
 rentalRoutes.get("/", can("view"), async (c) => ok(c, await service(c).list(salesSchemas.query.parse(c.req.query()))));
 rentalRoutes.get("/:id", can("view"), async (c) => ok(c, await service(c).get(c.req.param("id"))));
 rentalRoutes.post("/", can("create"), async (c) => ok(c, await service(c).create(key(c), await readBody(c, rentalSchemas.create)), 201));
+rentalRoutes.put("/:id", requireRole("owner"), async (c) =>
+  ok(c, await service(c).update(key(c), c.req.param("id"), await readBody(c, rentalSchemas.update))));
+rentalRoutes.delete("/:id", requireRole("owner"), async (c) => ok(c, await service(c).remove(c.req.param("id"))));
 action("payments", "payment", "pay", can("collectPayment"));
 action("extend", "extend", "extend", can("edit"));
 action("returns", "returns", "returnItems", can("returnRental"));

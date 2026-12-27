@@ -43,6 +43,13 @@
       "when": 1798351565179,
       "tag": "0005_purchase_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798374384102,
+      "tag": "0006_product_extra",
+      "breakpoints": true
     }
   ]
 }

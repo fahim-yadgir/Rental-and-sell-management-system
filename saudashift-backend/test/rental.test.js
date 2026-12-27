@@ -74,8 +74,8 @@ test("partial return, late fee, and deposit settlement", async () => {
   assert.equal((await call(A, "GET", "/rentals/" + made.id)).data.items[0].returnedQty, 1);
   await db.update(s.rentals).set({ startDate: day(-5), dueDate: day(-3) }).where(eq(s.rentals.id, made.id));
   const done = (await give(made.id, 1, { damagePaise: 700 })).data;
-  assert.equal(done.lateFeePaise, 1_500);
-  assert.equal(done.totalPaise, 4_000 + 1_500 + 700);
+  assert.equal(done.lateFeePaise, 1_000); // 3 days late, 1 day of grace
+  assert.equal(done.totalPaise, 4_000 + 1_000 + 700);
   assert.deepEqual([done.paidPaise, done.depositHeldPaise, done.status], [done.totalPaise, 0, "returned"]);
   assert.equal(done.payments.find((p) => p.kind === "deposit_refund").amountPaise, 10_000 - (done.totalPaise - 1_000));
   assert.equal((await give(made.id, 1)).status, 409);
@@ -96,4 +96,38 @@ test("another shop cannot reach a rental", async () => {
   assert.equal((await call(B, "GET", `/rentals/${rental.id}`)).status, 404);
   assert.equal((await call(B, "POST", `/rentals/${rental.id}/cancel`, {})).status, 404);
   assert.deepEqual((await call(B, "GET", "/rentals")).data, []);
+});
+
+test("the bill can set its own deposit, and the owner the late fee", async () => {
+  const made = (await book(1, 0, 1, { depositPaise: 800, depositPaidPaise: 800 })).data;
+  assert.equal(made.depositPaise, 800);
+  assert.equal((await give(made.id, 1, { lateFeePaise: 300 })).data.lateFeePaise, 300);
+});
+
+test("owner edits price and lines, with availability checked and excess refunded", async () => {
+  const made = (await book(1, 40, 41, { items: [{ productId: product, quantity: 1, pricePaise: 2_000 }], paidPaise: 2_000, depositPaise: 500, depositPaidPaise: 500 })).data;
+  assert.equal(made.totalPaise, 2_000);
+  const edit = (quantity, pricePaise) => call(A, "PUT", `/rentals/${made.id}`, { customerId: customer, startDate: day(40), dueDate: day(41), items: [{ productId: product, quantity, pricePaise }], depositPaise: 200 });
+  assert.equal((await edit(4, 100)).error.code, "NOT_AVAILABLE");
+  const changed = (await edit(2, 700)).data;
+  assert.deepEqual([changed.totalPaise, changed.paidPaise, changed.depositHeldPaise, changed.items[0].quantity], [1_400, 1_400, 200, 2]);
+});
+
+test("the owner keeps part of a deposit", async () => {
+  const made = (await book(1, 0, 1, { paidPaise: 1_000, depositPaise: 800, depositPaidPaise: 800 })).data;
+  assert.equal((await give(made.id, 1, { keepDepositPaise: 801 })).error.code, "KEEP_TOO_HIGH");
+  const done = (await give(made.id, 1, { keepDepositPaise: 300 })).data;
+  assert.deepEqual([done.totalPaise, done.paidPaise, done.depositHeldPaise], [1_300, 1_300, 0]);
+  assert.equal(done.payments.find((p) => p.kind === "deposit_refund").amountPaise, 500);
+});
+
+test("delete removes the rental; numbering continues and others cannot delete", async () => {
+  const one = (await book(1, 50, 51)).data;
+  const two = (await book(1, 52, 53)).data;
+  assert.equal((await call(B, "DELETE", `/rentals/${one.id}`)).status, 404);
+  assert.equal((await call(A, "DELETE", `/rentals/${one.id}`)).status, 200);
+  assert.equal((await call(A, "GET", `/rentals/${one.id}`)).status, 404);
+  const three = await book(1, 54, 55);
+  assert.equal(three.status, 201);
+  assert.notEqual(three.data.number, two.number);
 });

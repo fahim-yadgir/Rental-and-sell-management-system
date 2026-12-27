@@ -4,3 +4,12 @@ AUTH_PEPPER=
 # Optional locally: without it, codes are printed in the terminal
 # BREVO_API_KEY=
 # MAIL_FROM=
+
+
+
+#Let me edit rental prices directly inside the booking.
+# Add working edit, delete, and extend rental actions connected to the backend.
+
+#Let me choose whether the unused deposit is refunded or kept/adjusted instead of always marking it refunded.
+
+ # Add pagination (or a "Load more" button) so I can see more than 50 rentals, and support stock for all branches instead of only the Main branch.

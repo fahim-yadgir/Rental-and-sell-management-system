@@ -1,0 +1,151 @@
+// Rentals from the backend, shaped like the Rentals page expects
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../api/client";
+import { loadBranches, fetchAll } from "./serverBranch";
+import { useServerProducts } from "./serverProducts";
+
+const rupees = (paise) => paise / 100;
+const paise = (value) => Math.round(Number(value || 0) * 100);
+const METHODS = { Cash: "cash", Online: "online", UPI: "upi", Card: "card", "Bank Transfer": "bank" };
+const LABELS = Object.fromEntries(Object.entries(METHODS).map(([label, value]) => [value, label]));
+const day = (time) => new Date(time).toLocaleDateString("en-CA");
+
+async function send(path, method, body) {
+  const { csrfToken } = await api("/auth/me");
+  return api(path, { method, body, csrf: csrfToken, key: crypto.randomUUID() });
+}
+
+// The website's total and paid include the deposit; the server keeps them apart
+function shape(rental, customer, nameOf) {
+  const active = rental.status === "active";
+  const depositIn = rental.payments.filter((p) => p.kind === "deposit").reduce((sum, p) => sum + p.amountPaise, 0);
+  const due = rental.totalPaise - rental.paidPaise + (active ? rental.depositPaise - depositIn : 0);
+  const total = rental.totalPaise + rental.depositPaise;
+  return {
+    id: rental.number, serverId: rental.id, branchId: rental.branchId, customerId: rental.customerId,
+    depositHeld: rupees(rental.depositHeldPaise), billDue: rupees(rental.totalPaise - rental.paidPaise), customer: customer?.name ?? "Customer", phone: customer?.phone ?? "",
+    date: day(rental.createdAt), startDate: rental.startDate, returnDate: rental.dueDate,
+    subtotal: rupees(rental.subtotalPaise), discount: rupees(rental.discountPaise), tax: rupees(rental.taxPaise),
+    taxIncluded: rental.taxPaise > 0 && rental.totalPaise - rental.lateFeePaise === rental.subtotalPaise - rental.discountPaise,
+    deposit: rupees(rental.depositPaise), total: rupees(total), paid: rupees(total - due), lateFee: rupees(rental.lateFeePaise),
+    returned: !active, cancelled: rental.status === "cancelled", returnedOn: active ? undefined : day(rental.updatedAt),
+    depositRefunded: rental.payments.some((p) => p.kind === "deposit_refund"),
+    items: rental.items.map((item) => ({
+      productId: item.productId, name: nameOf(item.productId), quantity: item.quantity,
+      returnedQty: item.returnedQty, rate: rupees(item.pricePaise),
+    })),
+  };
+}
+
+export function useServerRentals(onError) {
+  const { active, products, reload } = useServerProducts(onError);
+  const [data, setData] = useState({ rentals: [], payments: [], customers: [], branchId: "", hasMore: false });
+  const [pages, setPages] = useState(1);
+
+  const load = useCallback(async () => {
+    const [customers, current, removed, { branchId }] = await Promise.all([
+      fetchAll("/customers"), fetchAll("/products"), fetchAll("/products?status=inactive"), loadBranches(),
+    ]);
+    // 50 bookings per page; "Load more" adds a page
+    const list = [];
+    let hasMore = true;
+    for (let page = 0; page < pages && hasMore; page++) {
+      const rows = await api(`/rentals?limit=50&offset=${page * 50}`);
+      list.push(...rows);
+      hasMore = rows.length === 50;
+    }
+    const details = await Promise.all(list.map((rental) => api(`/rentals/${rental.id}`)));
+    const nameOf = (id) => [...current, ...removed].find((p) => p.id === id)?.name ?? "Product";
+    const rentals = details.map((r) => shape(r, customers.find((c) => c.id === r.customerId), nameOf));
+    const payments = details.flatMap((rental) => rental.payments
+      .filter((p) => p.method !== "deposit") // moves no money
+      .map((p) => ({
+        id: p.id, reference: rental.number, amount: rupees(p.amountPaise), method: LABELS[p.method] ?? p.method,
+        date: day(p.createdAt), type: p.direction === "out" ? "Refund" : "Customer Payment",
+        transactionType: "Rental", status: "Completed",
+      })));
+    setData({ rentals, payments, customers, branchId, hasMore });
+  }, [pages]);
+
+  useEffect(() => {
+    if (active) load().catch((error) => onError(error.message));
+  }, [active, load]);
+  const loadMore = () => setPages((n) => n + 1);
+
+  async function run(action) {
+    try {
+      return await action();
+    } finally {
+      await Promise.all([load(), reload()]);
+    }
+  }
+
+  // Money goes to the rent first, then to the deposit
+  async function collect(id, amountPaise, method) {
+    const rental = await api(`/rentals/${id}`);
+    const toRent = Math.min(amountPaise, rental.totalPaise - rental.paidPaise);
+    const post = (amount, kind) => send(`/rentals/${id}/payments`, "POST", { amountPaise: amount, method: METHODS[method] ?? "cash", kind });
+    if (toRent > 0) await post(toRent, "rent");
+    if (amountPaise - toRent > 0) await post(amountPaise - toRent, "deposit");
+  }
+
+  // Tax setting, customer and lines shared by create and edit
+  async function prepare(form) {
+    const digits = form.phone.replace(/\D/g, "").slice(-10);
+    await send("/sales/tax-settings", "PUT", { enabled: Number(form.taxRate) > 0, rateBp: Math.round(Number(form.taxRate || 0) * 100), included: !!form.taxIncluded });
+    const found = (await api(`/customers?limit=50&search=${digits}`)).find((c) => c.phone === digits);
+    const customerId = (found ?? (await send("/customers", "POST", { name: form.customer, phone: digits }))).id;
+    const lines = {};
+    for (const item of form.items) {
+      const line = (lines[item.productId] ??= { productId: item.productId, quantity: 0, pricePaise: paise(item.rate) });
+      line.quantity += Number(item.quantity);
+    }
+    return { customerId, items: Object.values(lines) };
+  }
+
+  const update = (rental, form) => run(async () => {
+    const { customerId, items } = await prepare(form);
+    await send(`/rentals/${rental.serverId}`, "PUT", {
+      customerId, items, startDate: form.startDate, dueDate: form.returnDate,
+      discountPaise: paise(form.discount), depositPaise: paise(form.deposit),
+    });
+  });
+  const remove = (rental) => run(() => send(`/rentals/${rental.serverId}`, "DELETE"));
+  const extend = (rental, dueDate) => run(() => send(`/rentals/${rental.serverId}/extend`, "POST", { dueDate }));
+
+  const create = (form) => run(async () => {
+    const { customerId, items } = await prepare(form);
+    const { branchId } = await loadBranches();
+
+    const rental = await send("/rentals", "POST", {
+      branchId, customerId, items, startDate: form.startDate, dueDate: form.returnDate,
+      discountPaise: paise(form.discount), depositPaise: paise(form.deposit),
+    });
+    if (form.method === "Cash + Online") {
+      await collect(rental.id, paise(form.cashPart), "Cash");
+      await collect(rental.id, paise(form.paid) - paise(form.cashPart), "Online");
+    } else if (form.paid > 0) {
+      await collect(rental.id, paise(form.paid), form.method);
+    }
+    return rental.number;
+  });
+
+  const pay = (rental, amount, method) => run(() => collect(rental.serverId, paise(amount), method));
+
+  const giveBack = (rental, items, extra) => run(() => send(`/rentals/${rental.serverId}/returns`, "POST", { items, ...extra }));
+  const returnAll = (rental, { lateFee, gracePeriod, lateFeeRate, keep }) => run(async () => {
+    await send("/rentals/settings", "PUT", { lateFeePaisePerDay: paise(lateFeeRate), graceDays: Math.trunc(Number(gracePeriod) || 0) });
+    const items = rental.items.filter((i) => i.quantity > i.returnedQty).map((i) => ({ productId: i.productId, quantity: i.quantity - i.returnedQty }));
+    await send(`/rentals/${rental.serverId}/returns`, "POST", { items, lateFeePaise: paise(lateFee), keepDepositPaise: paise(keep) });
+  });
+  // `after` is the item list with the new returned quantities
+  const returnSome = (rental, after) => {
+    const items = after
+      .map((item, i) => ({ productId: item.productId, quantity: item.returnedQty - (rental.items[i].returnedQty || 0) }))
+      .filter((item) => item.quantity > 0);
+    return items.length ? giveBack(rental, items) : Promise.resolve();
+  };
+  const cancel = (rental) => run(() => send(`/rentals/${rental.serverId}/cancel`, "POST", {}));
+
+  return { active, products, ...data, loadMore, update, remove, extend, create, pay, returnAll, returnSome, cancel };
+}

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import * as s from "../db/schema/index.js";
 import { onceOnly } from "./stockStatements.js";
 
@@ -18,8 +18,9 @@ export function rentalRepository(db, { shopId, branchIds = null }) {
     events: (rentalId) => db.select().from(s.rentalEvents).where(mine(s.rentalEvents, eq(s.rentalEvents.rentalId, rentalId))),
     productsByIds: (ids) => db.select().from(s.products).where(mine(s.products, inArray(s.products.id, ids))),
     async nextNumber() {
-      const [row] = await db.select({ n: count() }).from(s.rentals).where(mine(s.rentals));
-      return `R-${String(row.n + 1).padStart(6, "0")}`;
+      // Highest number used, so deleting a rental cannot cause a clash
+      const [row] = await db.select({ last: sql`max(${s.rentals.number})` }).from(s.rentals).where(mine(s.rentals));
+      return `R-${String(Number(row.last?.slice(2) ?? 0) + 1).padStart(6, "0")}`;
     },
 
     create: ({ guard, rental, items, payments }) => db.batch([
@@ -28,6 +29,21 @@ export function rentalRepository(db, { shopId, branchIds = null }) {
       ...items.map((item) => db.insert(s.rentalItems).values({ ...item, shopId, rentalId: rental.id })),
       ...payments.map((values) => payment(rental, values)),
       db.insert(s.customerActivities).values({ shopId, branchId: rental.branchId, customerId: rental.customerId, type: "rental", note: rental.number, actorUserId: guard.userId }),
+    ]),
+    // Old lines go first, so the new ones are checked against free stock
+    update: ({ guard, rental, changes, items, payments }) => db.batch([
+      onceOnly(db, shopId, guard),
+      db.delete(s.rentalItems).where(mine(s.rentalItems, eq(s.rentalItems.rentalId, rental.id))),
+      db.update(s.rentals).set(changes).where(rentalRow(rental.id)),
+      ...items.map((item) => db.insert(s.rentalItems).values({ ...item, shopId, rentalId: rental.id })),
+      ...payments.map((values) => payment(rental, values)),
+      event(rental, "edit", { before: { dueDate: rental.dueDate, totalPaise: rental.totalPaise }, after: changes.totalPaise }),
+    ]),
+    remove: (rental) => db.batch([
+      db.delete(s.payments).where(mine(s.payments, eq(s.payments.refType, "rental"), eq(s.payments.refId, rental.id))),
+      db.delete(s.rentalEvents).where(mine(s.rentalEvents, eq(s.rentalEvents.rentalId, rental.id))),
+      db.delete(s.rentalItems).where(mine(s.rentalItems, eq(s.rentalItems.rentalId, rental.id))),
+      db.delete(s.rentals).where(rentalRow(rental.id)),
     ]),
     addPayment: ({ guard, rental, values }) => db.batch([
       onceOnly(db, shopId, guard),
