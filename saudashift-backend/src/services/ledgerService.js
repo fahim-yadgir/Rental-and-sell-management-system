@@ -21,6 +21,11 @@ async function guarded(action) {
   }
 }
 
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(Date.now());
+
+// A chosen payment date is saved at midday IST, so it stays on that day
+const noon = (date) => Date.parse(`${date}T12:00:00+05:30`);
+
 export function ledgerService({ ledger, repo, user }) {
   const log = (action, meta) => repo.insert(s.activityLogs, { userId: user.id, action, meta });
   const find = async (table, id, what) => {
@@ -42,7 +47,17 @@ export function ledgerService({ ledger, repo, user }) {
 
   return {
     purchase,
-    purchases: (query) => ledger.purchases(query),
+    async purchases({ include, ...query }) {
+      const rows = await ledger.purchases(query);
+      if (include !== "details") return rows;
+      const ids = rows.map((row) => row.id);
+      const [items, payments] = await Promise.all([ledger.itemsFor(ids), ledger.purchasePaymentsFor(ids)]);
+      return rows.map((row) => ({
+        ...row,
+        items: items.filter((item) => item.purchaseId === row.id),
+        payments: payments.filter((p) => p.refId === row.id),
+      }));
+    },
     expenses: (query) => ledger.expenses(query),
     payments: (query) => ledger.payments(query),
     async supplierBalance(id) {
@@ -50,7 +65,7 @@ export function ledgerService({ ledger, repo, user }) {
       return { ...supplier, duePaise: await ledger.supplierDue(id) };
     },
 
-    async createPurchase(key, { branchId, supplierId, items, discountPaise, taxPaise, paidPaise, method }) {
+    async createPurchase(key, { branchId, supplierId, items, discountPaise, taxPaise, paidPaise, method, date = today() }) {
       await find(s.branches, branchId, "Branch");
       await find(s.suppliers, supplierId, "Supplier");
       const found = await ledger.productsByIds(items.map((i) => i.productId));
@@ -65,7 +80,7 @@ export function ledgerService({ ledger, repo, user }) {
       const lines = items.map(({ productId, quantity, costPaise }) => ({ productId, quantity, pricePaise: costPaise }));
       for (let attempt = 1; ; attempt++) {
         const bill = {
-          id, branchId, supplierId, number: await ledger.nextNumber(),
+          id, branchId, supplierId, date, number: await ledger.nextNumber(),
           subtotalPaise, discountPaise, taxPaise, totalPaise, paidPaise, status: "received",
         };
         try {
@@ -85,6 +100,24 @@ export function ledgerService({ ledger, repo, user }) {
       await log("purchase.payment", { purchaseId: id, amountPaise });
       return purchase(id);
     },
+    // Settles the oldest unpaid bills first
+    async paySupplierTotal(key, supplierId, { amountPaise, method }) {
+      await find(s.suppliers, supplierId, "Supplier");
+      const bills = await ledger.unpaidPurchases(supplierId);
+      const due = bills.reduce((sum, b) => sum + b.totalPaise - b.paidPaise, 0);
+      if (amountPaise > due) throw bad("OVERPAID", "The payment is more than the amount due.");
+      let left = amountPaise;
+      const parts = [];
+      for (const purchase of bills) {
+        if (!left) break;
+        const part = Math.min(left, purchase.totalPaise - purchase.paidPaise);
+        left -= part;
+        parts.push({ purchase, paid: money(part, method, "out", "supplier") });
+      }
+      await guarded(() => ledger.paySupplierBills({ guard: guard(key), parts }));
+      await log("supplier.payment", { supplierId, amountPaise });
+      return { duePaise: due - amountPaise };
+    },
     async cancelPurchase(key, id, { refundMethod }) {
       const row = await purchase(id);
       if (row.status === "cancelled") throw bad("PURCHASE_CLOSED", "This purchase is cancelled.");
@@ -96,6 +129,7 @@ export function ledgerService({ ledger, repo, user }) {
 
     async createExpense(key, { method, ...values }) {
       await find(s.branches, values.branchId, "Branch");
+      if (values.productId) await find(s.products, values.productId, "Product");
       const expense = { ...values, id: crypto.randomUUID() };
       await guarded(() => ledger.createExpense(guard(key), expense, money(values.amountPaise, method, "out", "payment")));
       await log("expense.create", { expenseId: expense.id });
@@ -103,6 +137,7 @@ export function ledgerService({ ledger, repo, user }) {
     },
     async updateExpense(id, { method, ...changes }) {
       const expense = await find(s.expenses, id, "Expense");
+      if (changes.productId) await find(s.products, changes.productId, "Product");
       const paymentChanges = {
         ...(changes.amountPaise !== undefined && { amountPaise: changes.amountPaise }),
         ...(method && { method }),
@@ -118,9 +153,27 @@ export function ledgerService({ ledger, repo, user }) {
       return { deleted: true };
     },
 
-    async manualPayment(key, { branchId, direction, amountPaise, method, note }) {
+    async updatePayment(id, { notes, date, ...changes }) {
+      const [row] = await ledger.updateManual(id, {
+        ...changes, ...(notes !== undefined && { note: notes }), ...(date && { createdAt: noon(date) }),
+      });
+      if (!row) throw missing("Manual payment");
+      await log("payment.update", { paymentId: id });
+      return row;
+    },
+    async deletePayment(id) {
+      const [row] = await ledger.deleteManual(id);
+      if (!row) throw missing("Manual payment");
+      await log("payment.delete", { paymentId: id, amountPaise: row.amountPaise });
+      return { deleted: true };
+    },
+
+    async manualPayment(key, { branchId, direction, amountPaise, method, kind, party, reference, notes, date }) {
       await find(s.branches, branchId, "Branch");
-      const values = { ...money(amountPaise, method, direction, "payment", note), id: crypto.randomUUID(), branchId, refType: "manual", refId: "" };
+      const values = {
+        ...money(amountPaise, method, direction, kind, notes), id: crypto.randomUUID(), branchId, party, reference,
+        refType: "manual", refId: "", ...(date && { createdAt: noon(date) }),
+      };
       // The key and the record are saved together by the repository
       await guarded(() => ledger.manual(guard(key), values));
       await log("payment.manual", { paymentId: values.id });

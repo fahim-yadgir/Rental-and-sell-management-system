@@ -4,10 +4,15 @@ const name = z.string().trim().min(2).max(100);
 const address = z.string().trim().max(300);
 const phone = z.union([z.literal(""), z.string().regex(/^[6-9]\d{9}$/)]);
 const gstin = z.union([z.literal(""), z.string().trim().toUpperCase().pipe(z.string().regex(/^\d{2}[A-Z0-9]{13}$/))]);
+// Printed on bills; used by staff and by the owner on any device
+const bill = z.strictObject({
+  email: z.string().trim().max(200), city: z.string().trim().max(100), state: z.string().trim().max(100),
+  pincode: z.string().trim().max(10), footer: z.string().trim().max(500), taxLabel: z.string().trim().max(20), showGst: z.boolean(),
+}).partial();
 const some = (schema) => schema.refine((value) => Object.keys(value).length, "Send at least one field.");
 
 export const shopSchemas = {
-  updateShop: some(z.strictObject({ name, address, phone, gstin }).partial()),
+  updateShop: some(z.strictObject({ name, address, phone, gstin, bill }).partial()),
   createBranch: z.strictObject({ name, address: address.default(""), phone: phone.default("") }),
   updateBranch: some(z.strictObject({ name, address, phone }).partial()),
   adminCreate: z.strictObject({

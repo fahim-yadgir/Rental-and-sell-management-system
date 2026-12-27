@@ -50,6 +50,34 @@
       "when": 1798374384102,
       "tag": "0006_product_extra",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798399452830,
+      "tag": "0007_expense_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798402145230,
+      "tag": "0008_supplier_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798403039000,
+      "tag": "0009_purchase_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798403592721,
+      "tag": "0010_payment_details",
+      "breakpoints": true
     }
   ]
 }

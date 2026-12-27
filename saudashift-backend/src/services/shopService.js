@@ -11,11 +11,15 @@ export function shopService({ shops, repo, user, plans, shopId }) {
     async shop(shopId) {
       const shop = await shops.byId(shopId);
       if (!shop) throw missing("Shop");
-      return user.role === "owner" ? { ...view(shop), gstin: shop.gstin, status: shop.status } : view(shop);
+      const { features } = await plans.entitlements(shopId);
+      const details = { ...view(shop), gstin: shop.gstin, bill: shop.settings?.bill ?? null, features };
+      return user.role === "owner" ? { ...details, status: shop.status } : details;
     },
-    async updateShop(shopId, values) {
-      await shops.update(shopId, values);
-      await log("shop.update", { fields: Object.keys(values) });
+    async updateShop(shopId, { bill, ...values }) {
+      // Other settings (tax, late fees) share this column and must be kept
+      const settings = bill && { ...(await shops.byId(shopId)).settings, bill };
+      await shops.update(shopId, { ...values, ...(settings && { settings }) });
+      await log("shop.update", { fields: [...Object.keys(values), ...(bill ? ["bill"] : [])] });
       return this.shop(shopId);
     },
 

@@ -82,7 +82,8 @@ test("staff see only assigned branches and cannot edit", async () => {
   staff = await signIn(user.id);
   assert.deepEqual((await branchesOf(staff)).map((b) => b.id), [assigned.id]);
   assert.equal((await call(staff, "PATCH", `/branches/${assigned.id}`, { name: "No" })).status, 403);
-  assert.equal((await call(staff, "GET", "/shop")).data.gstin, undefined);
+  // GSTIN is printed on staff bills; account status stays owner-only
+  assert.equal((await call(staff, "GET", "/shop")).data.status, undefined);
 });
 
 test("only the super admin reaches admin routes", async () => {

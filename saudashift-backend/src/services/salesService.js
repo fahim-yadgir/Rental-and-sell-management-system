@@ -44,7 +44,17 @@ export function salesService({ sales, repo, shops, user, tenant }) {
 
   return {
     get,
-    list: (query) => sales.list(query),
+    async list({ include, ...query }) {
+      const rows = await sales.list(query);
+      if (include !== "details" || !rows.length) return rows;
+      const ids = rows.map((row) => row.id);
+      const [items, payments] = await Promise.all([sales.itemsFor(ids), sales.paymentsFor(ids)]);
+      return rows.map((row) => ({
+        ...row,
+        items: items.filter((item) => item.saleId === row.id),
+        payments: payments.filter((payment) => payment.refId === row.id),
+      }));
+    },
     taxSettings,
     async saveTax(tax) {
       const shop = await shops.byId(tenant.shopId);
@@ -124,7 +134,26 @@ export function salesService({ sales, repo, shops, user, tenant }) {
       return payment;
     },
 
-    contacts: (table, query) => sales.contacts(table, query),
+    async contacts(table, query) {
+      const rows = await sales.contacts(table, query);
+      if (table !== s.suppliers) return rows;
+      const totals = await sales.supplierTotals(rows.map((row) => row.id));
+      return rows.map((row) => {
+        const { purchaseCount = 0, totalPaise = 0, paidPaise = 0 } = totals.find((t) => t.supplierId === row.id) ?? {};
+        return { ...row, purchaseCount, totalPaise, paidPaise, duePaise: totalPaise - paidPaise };
+      });
+    },
+    // Suppliers with purchase records stay, so those bills keep their name
+    async deleteSupplier(id) {
+      await find(s.suppliers, id, "Supplier");
+      try {
+        await repo.remove(s.suppliers, id);
+      } catch (error) {
+        if (!/FOREIGN KEY/i.test(`${error.message} ${error.cause?.message ?? ""}`)) throw error;
+        throw new AppError(409, "SUPPLIER_IN_USE", "This supplier has purchases, so it cannot be deleted.");
+      }
+      return { deleted: true };
+    },
     async customer(id) {
       const customer = await find(s.customers, id, "Customer");
       return { ...customer, outstandingPaise: await sales.outstanding(id), activities: await sales.activities(id) };

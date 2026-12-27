@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, getTableColumns, desc, eq, inArray, like, sql } from "drizzle-orm";
 import * as s from "../db/schema/index.js";
 import { onceOnly } from "./stockStatements.js";
 
@@ -6,6 +6,10 @@ import { onceOnly } from "./stockStatements.js";
 export function rentalRepository(db, { shopId, branchIds = null }) {
   const mine = (table, ...extra) => and(eq(table.shopId, shopId), ...extra);
   const rentalRow = (id) => mine(s.rentals, eq(s.rentals.id, id));
+  // Lines carry the product name, so staff without product access can still read bills
+  const lines = (filter) => db.select({ ...getTableColumns(s.rentalItems), productName: s.products.name }).from(s.rentalItems)
+    .leftJoin(s.products, and(eq(s.products.id, s.rentalItems.productId), eq(s.products.shopId, shopId)))
+    .where(mine(s.rentalItems, filter));
   const payment = (rental, values) => db.insert(s.payments).values({ shopId, branchId: rental.branchId, refType: "rental", refId: rental.id, ...values });
   const event = (rental, type, data) => db.insert(s.rentalEvents).values({ shopId, branchId: rental.branchId, rentalId: rental.id, type, data });
 
@@ -13,7 +17,7 @@ export function rentalRepository(db, { shopId, branchIds = null }) {
     list: ({ search, limit, offset }) => db.select().from(s.rentals)
       .where(mine(s.rentals, branchIds ? inArray(s.rentals.branchId, branchIds) : undefined, search ? like(s.rentals.number, `%${search}%`) : undefined))
       .orderBy(desc(s.rentals.createdAt)).limit(limit).offset(offset),
-    items: (rentalId) => db.select().from(s.rentalItems).where(mine(s.rentalItems, eq(s.rentalItems.rentalId, rentalId))),
+    items: (rentalId) => lines(eq(s.rentalItems.rentalId, rentalId)),
     payments: (rentalId) => db.select().from(s.payments).where(mine(s.payments, eq(s.payments.refType, "rental"), eq(s.payments.refId, rentalId))),
     events: (rentalId) => db.select().from(s.rentalEvents).where(mine(s.rentalEvents, eq(s.rentalEvents.rentalId, rentalId))),
     productsByIds: (ids) => db.select().from(s.products).where(mine(s.products, inArray(s.products.id, ids))),

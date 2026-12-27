@@ -19,8 +19,8 @@ const some = (shape) => z.strictObject(shape).partial().refine((v) => Object.key
 export const salesSchemas = {
   createCustomer: z.strictObject({ ...contactCreate, whatsappConsent: z.number().int().min(0).max(1).default(0) }),
   updateCustomer: some({ ...contact, whatsappConsent: z.number().int().min(0).max(1) }),
-  createSupplier: z.strictObject({ ...contactCreate, gstin: z.string().trim().max(15).default("") }),
-  updateSupplier: some({ ...contact, gstin: z.string().trim().max(15) }),
+  createSupplier: z.strictObject({ ...contactCreate, gstin: z.string().trim().max(15).default(""), contactPerson: z.string().trim().max(100).default("") }),
+  updateSupplier: some({ ...contact, gstin: z.string().trim().max(15), contactPerson: z.string().trim().max(100) }),
   createSale: z.strictObject({
     branchId: id, customerId: id.optional(), items: lines,
     discountPaise: paise.default(0), paidPaise: paise.default(0), method: method.default("cash"),
@@ -30,6 +30,7 @@ export const salesSchemas = {
   tax: z.strictObject({ enabled: z.boolean(), rateBp: z.number().int().min(0).max(5000), included: z.boolean() }),
   query: z.object({
     search: z.string().trim().max(100).default(""),
+    include: z.enum(["details"]).optional(),
     limit: z.coerce.number().int().min(1).max(50).default(20), offset: z.coerce.number().int().min(0).default(0),
   }),
 };

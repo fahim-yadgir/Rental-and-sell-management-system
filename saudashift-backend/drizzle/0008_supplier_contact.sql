@@ -1,0 +1,1 @@
+ALTER TABLE `suppliers` ADD `contact_person` text DEFAULT '' NOT NULL;

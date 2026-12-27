@@ -75,7 +75,7 @@ test("an expense and its payment stay together", async () => {
 });
 
 test("payments are listed with totals", async () => {
-  await call(A, "POST", "/payments", { branchId: branch, direction: "in", amountPaise: 700, method: "upi", note: "Old balance" });
+  await call(A, "POST", "/payments", { branchId: branch, direction: "in", amountPaise: 700, method: "upi", notes: "Old balance" });
   const { totals } = (await call(A, "GET", "/payments")).data;
   const sum = (direction, method) => totals.find((t) => t.direction === direction && t.method === method)?.paise ?? 0;
   assert.equal(sum("in", "upi"), 700);
@@ -87,4 +87,56 @@ test("another shop sees and changes nothing", async () => {
   assert.equal((await call(B, "GET", `/purchases/suppliers/${supplier}`)).status, 404);
   assert.equal((await call(B, "POST", "/expenses", { branchId: branch, category: "Xx", amountPaise: 1, date: "2027-01-01" })).status, 404);
   assert.deepEqual((await call(B, "GET", "/payments")).data.items, []);
+});
+
+test("supplier balances, oldest-first payment and safe delete", async () => {
+  const id = (await call(A, "POST", "/suppliers", { name: "Om Supplies", contactPerson: "Om" })).data.id;
+  const order = () => call(A, "POST", "/purchases", { branchId: branch, supplierId: id, items: [{ productId: product, quantity: 1, costPaise: 1_000 }] });
+  const first = (await order()).data.id;
+  const second = (await order()).data.id;
+  const row = async () => (await call(A, "GET", "/suppliers?search=Om")).data[0];
+  assert.deepEqual([(await row()).contactPerson, (await row()).purchaseCount, (await row()).duePaise], ["Om", 2, 2_000]);
+  const pay = (who, amountPaise) => call(who, "POST", `/purchases/suppliers/${id}/payments`, { amountPaise, method: "cash" });
+  assert.equal((await pay(A, 2_001)).error.code, "OVERPAID");
+  assert.equal((await pay(B, 100)).status, 404);
+  assert.equal((await pay(A, 1_500)).data.duePaise, 500);
+  const paid = async (p) => (await call(A, "GET", `/purchases/${p}`)).data.paidPaise;
+  assert.deepEqual([await paid(first), await paid(second)], [1_000, 500]);
+  assert.equal((await call(A, "DELETE", `/suppliers/${id}`)).error.code, "SUPPLIER_IN_USE");
+  const unused = (await call(A, "POST", "/suppliers", { name: "Unused" })).data.id;
+  assert.equal((await call(B, "DELETE", `/suppliers/${unused}`)).status, 404);
+  assert.equal((await call(A, "DELETE", `/suppliers/${unused}`)).status, 200);
+});
+
+test("purchase date, cost price, details and custom methods", async () => {
+  const item = (await call(A, "POST", "/products", { code: "PX", name: "Wire", type: "sell", extra: { brand: "Acme" } })).data.id;
+  const sup = (await call(A, "POST", "/suppliers", { name: "Cost Co" })).data.id;
+  const order = async (date, costPaise) => (await call(A, "POST", "/purchases",
+    { branchId: branch, supplierId: sup, date, items: [{ productId: item, quantity: 2, costPaise }], paidPaise: 100, method: "Cheque" })).data;
+  const cost = async () => (await call(A, "GET", `/products/${item}`)).data.extra;
+  await order("2026-11-01", 700);
+  const newer = await order("2026-12-01", 900);
+  assert.equal(newer.date, "2026-12-01");
+  assert.deepEqual(await cost(), { brand: "Acme", purchasePricePaise: 900 });
+  const listed = (await call(A, "GET", "/purchases?include=details")).data.find((p) => p.id === newer.id);
+  assert.deepEqual([listed.items[0].productName, listed.payments[0].method], ["Wire", "Cheque"]);
+  assert.equal((await call(A, "POST", `/purchases/${newer.id}/cancel`, {})).status, 200);
+  assert.equal((await cost()).purchasePricePaise, 700);
+});
+
+test("manual payments and bill payments are described and protected", async () => {
+  const made = (await call(A, "POST", "/payments", { branchId: branch, direction: "in", amountPaise: 900, method: "Cheque", party: "Asha", date: "2026-11-05" })).data;
+  const sold = (await call(A, "POST", "/products", { code: "PY", name: "Pipe", type: "sell", salePricePaise: 100 })).data.id;
+  await call(A, "POST", "/inventory/adjust", { branchId: branch, productId: sold, change: 1, reason: "opening" });
+  const buyer = (await call(A, "POST", "/customers", { name: "Kiran" })).data.id;
+  const sale = (await call(A, "POST", "/sales", { branchId: branch, customerId: buyer, items: [{ productId: sold, quantity: 1 }], paidPaise: 100 })).data;
+  const list = async () => (await call(A, "GET", "/payments?include=details&limit=50")).data.items;
+  const billed = (await list()).find((p) => p.refId === sale.id);
+  assert.deepEqual([billed.customerName, billed.billNumber], ["Kiran", sale.number]);
+  assert.equal((await list()).find((p) => p.id === made.id).party, "Asha");
+  assert.equal((await call(A, "PATCH", `/payments/${billed.id}`, { amountPaise: 1 })).status, 404);
+  assert.equal((await call(A, "DELETE", `/payments/${billed.id}`)).status, 404);
+  assert.equal((await call(B, "DELETE", `/payments/${made.id}`)).status, 404);
+  assert.equal((await call(A, "PATCH", `/payments/${made.id}`, { amountPaise: 950 })).data.amountPaise, 950);
+  assert.equal((await call(A, "DELETE", `/payments/${made.id}`)).status, 200);
 });

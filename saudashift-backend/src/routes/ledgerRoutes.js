@@ -29,6 +29,8 @@ purchaseRoutes.get("/suppliers/:id", purchases("view"), async (c) => ok(c, await
 purchaseRoutes.get("/:id", purchases("view"), async (c) => ok(c, await service(c).purchase(c.req.param("id"))));
 purchaseRoutes.post("/", purchases("create"), async (c) =>
   ok(c, await service(c).createPurchase(key(c), await body(c, "createPurchase")), 201));
+purchaseRoutes.post("/suppliers/:id/payments", purchases("edit"), async (c) =>
+  ok(c, await service(c).paySupplierTotal(key(c), c.req.param("id"), await body(c, "supplierPayment"))));
 purchaseRoutes.post("/:id/payments", purchases("edit"), async (c) =>
   ok(c, await service(c).paySupplier(key(c), c.req.param("id"), await body(c, "supplierPayment"))));
 purchaseRoutes.post("/:id/cancel", ownerOnly, async (c) =>
@@ -49,3 +51,6 @@ ledgerPaymentRoutes.get("/", ...shopUser, requirePermission("payments", "view"),
   ok(c, await service(c).payments(query(c, "payments"))));
 ledgerPaymentRoutes.post("/", ...shopUser, requirePermission("payments", "create"), async (c) =>
   ok(c, await service(c).manualPayment(key(c), await body(c, "manualPayment")), 201));
+ledgerPaymentRoutes.patch("/:id", ...shopUser, ownerOnly, async (c) =>
+  ok(c, await service(c).updatePayment(c.req.param("id"), await body(c, "updatePayment"))));
+ledgerPaymentRoutes.delete("/:id", ...shopUser, ownerOnly, async (c) => ok(c, await service(c).deletePayment(c.req.param("id"))));

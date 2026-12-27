@@ -39,6 +39,8 @@ export const customerRoutes = contactRoutes(s.customers, "customers", salesSchem
 customerRoutes.get("/:id", requirePermission("customers", "view"), async (c) => ok(c, await service(c).customer(c.req.param("id"))));
 export const supplierRoutes = contactRoutes(s.suppliers, "purchases", salesSchemas.createSupplier, salesSchemas.updateSupplier);
 
+supplierRoutes.delete("/:id", requireRole("owner"), async (c) => ok(c, await service(c).deleteSupplier(c.req.param("id"))));
+
 export const saleRoutes = new Hono();
 saleRoutes.use(...shopUser);
 saleRoutes.get("/tax-settings", requirePermission("sales", "view"), async (c) => ok(c, await service(c).taxSettings()));

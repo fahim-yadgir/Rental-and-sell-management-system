@@ -39,7 +39,7 @@ export const stockTransfers = t_("stock_transfers", { fromBranchId: str("from_br
 const contact = () => ({ name: str("name"), phone: optional("phone"), email: optional("email"), address: optional("address") });
 export const customers = t_("customers", { ...contact(), whatsappConsent: num("whatsapp_consent") }, {},
   (t) => [index("customers_phone_idx").on(t.shopId, t.phone)]);
-export const suppliers = t_("suppliers", { ...contact(), gstin: optional("gstin") });
+export const suppliers = t_("suppliers", { ...contact(), gstin: optional("gstin"), contactPerson: optional("contact_person") });
 export const customerActivities = t_("customer_activities", { branchId: str("branch_id"), customerId: str("customer_id"), type: str("type"), note: optional("note"), actorUserId: userRef("actor_user_id") },
   { branchId: branches, customerId: customers });
 
@@ -61,13 +61,14 @@ export const rentalItems = t_("rental_items", { rentalId: str("rental_id"), ...l
 export const rentalEvents = t_("rental_events", { branchId: str("branch_id"), rentalId: str("rental_id"), type: str("type"), data: json("data") },
   { branchId: branches, rentalId: rentals });
 
-export const purchases = t_("purchases", { ...bill(), supplierId: str("supplier_id") }, { branchId: branches, supplierId: suppliers }, billChecks("purchases"));
+export const purchases = t_("purchases", { ...bill(), supplierId: str("supplier_id"), date: optional("date") }, { branchId: branches, supplierId: suppliers }, billChecks("purchases"));
 export const purchaseItems = t_("purchase_items", { purchaseId: str("purchase_id"), ...line() }, { purchaseId: purchases, productId: products });
-export const expenses = t_("expenses", { branchId: str("branch_id"), category: str("category"), amountPaise: int("amount_paise"), date: str("date"), note: optional("note") },
-  { branchId: branches }, (t) => [notNegative("expenses_amount_ck", t.amountPaise)]);
+export const expenses = t_("expenses", { branchId: str("branch_id"), category: str("category"), amountPaise: int("amount_paise"), date: str("date"),
+  title: optional("title"), reference: optional("reference"), notes: optional("note"), productId: ref("product_id") },
+  { branchId: branches, productId: products }, (t) => [notNegative("expenses_amount_ck", t.amountPaise)]);
 export const payments = t_("payments", {
   branchId: str("branch_id"), direction: str("direction"), refType: str("ref_type"), refId: str("ref_id"), amountPaise: int("amount_paise"),
-  method: str("method"), kind: str("kind"), note: optional("note"), collectedBy: ref("collected_by"), verifiedAt: at("verified_at"),
+  method: str("method"), kind: str("kind"), note: optional("note"), party: optional("party"), reference: optional("reference"), collectedBy: ref("collected_by"), verifiedAt: at("verified_at"),
 }, { branchId: branches }, (t) => [notNegative("payments_amount_ck", t.amountPaise), index("payments_ref_idx").on(t.shopId, t.refType, t.refId)]);
 
 export const files = t_("files", { r2Key: str("r2_key").unique(), type: str("type"), size: int("size"), uploadedBy: userRef("uploaded_by") });

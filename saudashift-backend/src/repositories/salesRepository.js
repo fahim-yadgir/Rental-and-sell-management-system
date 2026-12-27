@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, getTableColumns, count, desc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
 import * as s from "../db/schema/index.js";
 import { onceOnly, stockChange } from "./stockStatements.js";
 
@@ -7,6 +7,10 @@ export function salesRepository(db, { shopId, branchIds = null }) {
   const mine = (table, ...extra) => and(eq(table.shopId, shopId), ...extra);
   const inBranches = (table) => (branchIds ? inArray(table.branchId, branchIds) : undefined);
   const saleRow = (id) => mine(s.sales, eq(s.sales.id, id));
+  // Lines carry the product name, so staff without product access can still read bills
+  const lines = (filter) => db.select({ ...getTableColumns(s.saleItems), productName: s.products.name }).from(s.saleItems)
+    .leftJoin(s.products, and(eq(s.products.id, s.saleItems.productId), eq(s.products.shopId, shopId)))
+    .where(mine(s.saleItems, filter));
   const payment = (values) => db.insert(s.payments).values({ shopId, refType: "sale", ...values });
 
   return {
@@ -16,6 +20,13 @@ export function salesRepository(db, { shopId, branchIds = null }) {
         .where(mine(table, search ? or(like(table.name, term), like(table.phone, term), like(table.email, term)) : undefined))
         .orderBy(desc(table.createdAt)).limit(limit).offset(offset);
     },
+    // Purchase figures per supplier; cancelled bills are left out
+    supplierTotals: (ids) => ids.length ? db.select({
+      supplierId: s.purchases.supplierId, purchaseCount: sql`count(*)`,
+      totalPaise: sql`sum(${s.purchases.totalPaise})`, paidPaise: sql`sum(${s.purchases.paidPaise})`,
+    }).from(s.purchases)
+      .where(mine(s.purchases, inArray(s.purchases.supplierId, ids), ne(s.purchases.status, "cancelled"), inBranches(s.purchases)))
+      .groupBy(s.purchases.supplierId) : [],
     async outstanding(customerId) {
       const [row] = await db.select({ due: sql`coalesce(sum(${s.sales.totalPaise} - ${s.sales.paidPaise}), 0)` })
         .from(s.sales).where(mine(s.sales, eq(s.sales.customerId, customerId), inBranches(s.sales)));
@@ -28,7 +39,11 @@ export function salesRepository(db, { shopId, branchIds = null }) {
     list: ({ search, limit, offset }) => db.select().from(s.sales)
       .where(mine(s.sales, inBranches(s.sales), search ? like(s.sales.number, `%${search}%`) : undefined))
       .orderBy(desc(s.sales.createdAt)).limit(limit).offset(offset),
-    items: (saleId) => db.select().from(s.saleItems).where(mine(s.saleItems, eq(s.saleItems.saleId, saleId))),
+    // Lines and payments for one page of bills (at most 50), in two queries
+    itemsFor: (ids) => lines(inArray(s.saleItems.saleId, ids)),
+    paymentsFor: (ids) => db.select().from(s.payments)
+      .where(mine(s.payments, eq(s.payments.refType, "sale"), inArray(s.payments.refId, ids))),
+    items: (saleId) => lines(eq(s.saleItems.saleId, saleId)),
     payments: (saleId) => db.select().from(s.payments)
       .where(mine(s.payments, eq(s.payments.refType, "sale"), eq(s.payments.refId, saleId))),
     returns: (saleId) => db.select().from(s.saleReturns).where(mine(s.saleReturns, eq(s.saleReturns.saleId, saleId))),
