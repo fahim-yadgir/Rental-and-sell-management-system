@@ -1,0 +1,109 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { getPlatformProxy } from "wrangler";
+import { app } from "../src/app.js";
+import { createDb } from "../src/db/client.js";
+import * as s from "../src/db/schema/index.js";
+import { authRepository } from "../src/repositories/authRepository.js";
+import { hmac, sha256 } from "../src/utils/crypto.js";
+
+let proxy, env, db, A, B, branch, product, customer, sale;
+const ORIGIN = "http://localhost:5173";
+
+async function signIn(userId) {
+  const token = crypto.randomUUID();
+  const csrf = await hmac(env.AUTH_PEPPER, `csrf:${token}`);
+  await db.insert(s.sessions).values({ userId, tokenHash: await sha256(token), csrfHash: await sha256(csrf), expiresAt: Date.now() + 60_000 });
+  return { cookie: `__Host-sid=${token}`, csrf };
+}
+async function call(who, method, path, body, key = crypto.randomUUID()) {
+  const headers = { Origin: ORIGIN, "Content-Type": "application/json", Cookie: who.cookie, "X-CSRF-Token": who.csrf, "Idempotency-Key": key };
+  const res = await app.request(`/api/v1${path}`, { method, headers, body: body && JSON.stringify(body) }, env);
+  return { status: res.status, ...(await res.json()) };
+}
+async function owner(tag) {
+  const ids = await authRepository(db).createOwner({ name: tag, email: `${tag}@x.com`, phone: "9876543210", passwordHash: "", shopName: tag, status: "active" });
+  return { ...ids, ...(await signIn(ids.userId)) };
+}
+const stock = async () => (await call(A, "GET", `/products/${product}`)).data.quantity;
+const order = (quantity, extra) => ({ branchId: branch, items: [{ productId: product, quantity }], ...extra });
+
+before(async () => {
+  proxy = await getPlatformProxy({ persist: false, remoteBindings: false });
+  for (const file of readdirSync("drizzle").filter((f) => f.endsWith(".sql")).sort()) {
+    for (const sql of readFileSync(`drizzle/${file}`, "utf8").split("--> statement-breakpoint")) await proxy.env.DB.prepare(sql).run();
+  }
+  env = { DB: proxy.env.DB, APP_ENV: "production", FRONTEND_ORIGIN: ORIGIN, AUTH_PEPPER: "p".repeat(40) };
+  db = createDb(env.DB);
+  A = await owner("a");
+  B = await owner("b");
+  branch = (await call(A, "GET", "/branches")).data[0].id;
+  product = (await call(A, "POST", "/products", { code: "C1", name: "Chair", type: "sell", salePricePaise: 10_000 })).data.id;
+  await call(A, "POST", "/inventory/adjust", { branchId: branch, productId: product, change: 10, reason: "opening" });
+  customer = (await call(A, "POST", "/customers", { name: "Meena", phone: "9876500000" })).data.id;
+  await call(A, "PUT", "/sales/tax-settings", { enabled: true, rateBp: 1800, included: false });
+});
+after(() => proxy.dispose());
+
+test("the server calculates the bill and reduces stock", async () => {
+  const res = await call(A, "POST", "/sales", order(3, { customerId: customer, discountPaise: 5_000, paidPaise: 10_000 }), "sale-key-1");
+  assert.equal(res.status, 201);
+  sale = res.data.id;
+  assert.deepEqual([res.data.subtotalPaise, res.data.taxPaise, res.data.totalPaise, res.data.number], [30_000, 4_500, 29_500, "S-000001"]);
+  assert.equal(await stock(), 7);
+  assert.equal((await call(A, "GET", `/customers/${customer}`)).data.outstandingPaise, 19_500);
+  assert.equal((await call(A, "POST", "/sales", order(3), "sale-key-1")).error.code, "ALREADY_DONE");
+  assert.equal(await stock(), 7);
+});
+
+test("prices from the browser are refused; overselling saves nothing", async () => {
+  const cheat = { branchId: branch, items: [{ productId: product, quantity: 1, pricePaise: 1 }] };
+  assert.equal((await call(A, "POST", "/sales", cheat)).status, 400);
+  assert.equal((await call(A, "POST", "/sales", order(8))).error.code, "INSUFFICIENT_STOCK");
+  assert.equal((await call(A, "GET", "/sales")).data.length, 1);
+  assert.equal(await stock(), 7);
+});
+
+test("another shop cannot see or touch the sale or customer", async () => {
+  assert.equal((await call(B, "GET", `/sales/${sale}`)).status, 404);
+  assert.equal((await call(B, "GET", `/customers/${customer}`)).status, 404);
+  assert.equal((await call(B, "POST", `/sales/${sale}/payments`, { amountPaise: 1, method: "cash" })).status, 404);
+  assert.equal((await call(B, "POST", "/sales", order(1))).status, 404);
+  assert.deepEqual((await call(B, "GET", "/customers")).data, []);
+});
+
+test("payments cannot exceed the amount due, even together", async () => {
+  const pay = () => call(A, "POST", `/sales/${sale}/payments`, { amountPaise: 15_000, method: "upi" });
+  const results = await Promise.all([pay(), pay()]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await call(A, "GET", `/sales/${sale}`)).data.paidPaise, 25_000);
+});
+
+test("returns restock, reduce the bill and refund the excess", async () => {
+  const give = (quantity) => call(A, "POST", `/sales/${sale}/returns`, { items: [{ productId: product, quantity }], reason: "damaged" });
+  const first = (await give(1)).data;
+  assert.equal(await stock(), 8);
+  assert.equal(first.totalPaise, 29_500 - 9_833);
+  assert.equal(first.paidPaise, first.totalPaise);
+  assert.equal(first.payments.find((p) => p.kind === "refund").amountPaise, 25_000 - first.totalPaise);
+  assert.equal((await give(3)).error.code, "OVER_RETURN");
+  const last = (await give(2)).data;
+  assert.deepEqual([last.totalPaise, last.paidPaise, last.status], [0, 0, "returned"]);
+  assert.equal(await stock(), 10);
+});
+
+test("staff: permissions apply and their cash waits for the owner", async () => {
+  const [user] = await db.insert(s.users).values({ email: "st@x.com", name: "St", role: "staff" }).returning();
+  const [member] = await db.insert(s.staff).values({ shopId: A.shopId, userId: user.id, permissions: { sales: { create: true, view: true } } }).returning();
+  await db.insert(s.staffBranches).values({ shopId: A.shopId, staffId: member.id, branchId: branch });
+  const staff = await signIn(user.id);
+  assert.equal((await call(staff, "POST", "/sales", order(1, { paidPaise: 100 }))).status, 403);
+  await db.update(s.staff).set({ permissions: { sales: { create: true, collectPayment: true } } });
+  const made = (await call(staff, "POST", "/sales", order(1, { paidPaise: 100 }))).data;
+  const [cash] = made.payments;
+  assert.equal(cash.verifiedAt, null);
+  assert.equal((await call(staff, "POST", `/payments/${cash.id}/verify`)).status, 403);
+  assert.ok((await call(A, "POST", `/payments/${cash.id}/verify`)).data.verifiedAt);
+  assert.equal((await call(staff, "POST", `/sales/${made.id}/returns`, { items: [{ productId: product, quantity: 1 }], reason: "no" })).status, 403);
+});

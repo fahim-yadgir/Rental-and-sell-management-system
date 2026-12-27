@@ -15,6 +15,34 @@
       "when": 1798309570266,
       "tag": "0001_seed_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798350676496,
+      "tag": "0002_sale_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798351194058,
+      "tag": "0003_rental_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798351564417,
+      "tag": "0004_payment_note",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798351565179,
+      "tag": "0005_purchase_guard",
+      "breakpoints": true
     }
   ]
 }

@@ -67,7 +67,7 @@ export const expenses = t_("expenses", { branchId: str("branch_id"), category: s
   { branchId: branches }, (t) => [notNegative("expenses_amount_ck", t.amountPaise)]);
 export const payments = t_("payments", {
   branchId: str("branch_id"), direction: str("direction"), refType: str("ref_type"), refId: str("ref_id"), amountPaise: int("amount_paise"),
-  method: str("method"), kind: str("kind"), collectedBy: ref("collected_by"), verifiedAt: at("verified_at"),
+  method: str("method"), kind: str("kind"), note: optional("note"), collectedBy: ref("collected_by"), verifiedAt: at("verified_at"),
 }, { branchId: branches }, (t) => [notNegative("payments_amount_ck", t.amountPaise), index("payments_ref_idx").on(t.shopId, t.refType, t.refId)]);
 
 export const files = t_("files", { r2Key: str("r2_key").unique(), type: str("type"), size: int("size"), uploadedBy: userRef("uploaded_by") });

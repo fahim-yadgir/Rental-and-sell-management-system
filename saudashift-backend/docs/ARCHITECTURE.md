@@ -110,6 +110,10 @@ Platform
 - shop, branches (Phase 4)
 - staff: list, create, update, deactivate (Phase 5)
 - plans, subscription, subscription/trial (Phase 6); checkout in Phase 14
+- products (+movements), inventory: low-stock, adjust, min-stock, transfer (Phase 7)
+- customers, suppliers, sales (+payments, returns, tax-settings), payments/:id/verify (Phase 8)
+- rentals: settings, create, payments, extend, returns, cancel (Phase 9)
+- purchases (+payments, cancel, supplier balance), expenses, payments (Phase 10)
 - admin: shops, owners, plans, subscriptions, payments, revenue, wallets,
   pricing, activity, tickets, settings
 - webhooks: razorpay, meta (signature verified)

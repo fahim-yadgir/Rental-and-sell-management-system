@@ -1,0 +1,99 @@
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { eq } from "drizzle-orm";
+import { getPlatformProxy } from "wrangler";
+import { app } from "../src/app.js";
+import { createDb } from "../src/db/client.js";
+import * as s from "../src/db/schema/index.js";
+import { authRepository } from "../src/repositories/authRepository.js";
+import { today } from "../src/services/rentalService.js";
+import { hmac, sha256 } from "../src/utils/crypto.js";
+
+let proxy, env, db, A, B, branch, product, customer;
+const ORIGIN = "http://localhost:5173";
+const day = (n) => new Date(Date.parse(today()) + n * 86_400_000).toISOString().slice(0, 10);
+
+async function call(who, method, path, body, key = crypto.randomUUID()) {
+  const headers = { Origin: ORIGIN, "Content-Type": "application/json", Cookie: who.cookie, "X-CSRF-Token": who.csrf, "Idempotency-Key": key };
+  const res = await app.request(`/api/v1${path}`, { method, headers, body: body && JSON.stringify(body) }, env);
+  return { status: res.status, ...(await res.json()) };
+}
+async function owner(tag) {
+  const ids = await authRepository(db).createOwner({ name: tag, email: `${tag}@x.com`, phone: "9876543210", passwordHash: "", shopName: tag, status: "active" });
+  const token = crypto.randomUUID();
+  const csrf = await hmac(env.AUTH_PEPPER, `csrf:${token}`);
+  await db.insert(s.sessions).values({ userId: ids.userId, tokenHash: await sha256(token), csrfHash: await sha256(csrf), expiresAt: Date.now() + 60_000 });
+  return { ...ids, cookie: `__Host-sid=${token}`, csrf };
+}
+const book = (quantity, from, to, extra) => call(A, "POST", "/rentals",
+  { branchId: branch, customerId: customer, startDate: day(from), dueDate: day(to), items: [{ productId: product, quantity }], ...extra });
+const give = (id, quantity, extra) => call(A, "POST", `/rentals/${id}/returns`, { items: [{ productId: product, quantity }], ...extra });
+
+before(async () => {
+  proxy = await getPlatformProxy({ persist: false, remoteBindings: false });
+  for (const file of readdirSync("drizzle").filter((f) => f.endsWith(".sql")).sort()) {
+    for (const sql of readFileSync(`drizzle/${file}`, "utf8").split("--> statement-breakpoint")) await proxy.env.DB.prepare(sql).run();
+  }
+  env = { DB: proxy.env.DB, APP_ENV: "production", FRONTEND_ORIGIN: ORIGIN, AUTH_PEPPER: "p".repeat(40) };
+  db = createDb(env.DB);
+  A = await owner("a");
+  B = await owner("b");
+  branch = (await call(A, "GET", "/branches")).data[0].id;
+  product = (await call(A, "POST", "/products", { code: "T1", name: "Tent", type: "both", salePricePaise: 90_000, rentPricePaise: 1_000, depositPaise: 5_000 })).data.id;
+  await call(A, "POST", "/inventory/adjust", { branchId: branch, productId: product, change: 3, reason: "opening" });
+  customer = (await call(A, "POST", "/customers", { name: "Meena" })).data.id;
+  await call(A, "PUT", "/rentals/settings", { lateFeePaisePerDay: 500, graceDays: 1 });
+});
+after(() => proxy.dispose());
+
+test("bookings cannot overlap beyond stock, even at the same moment", async () => {
+  const first = await book(2, 10, 12);
+  assert.equal(first.status, 201);
+  assert.deepEqual([first.data.totalPaise, first.data.depositPaise], [4_000, 10_000]);
+  assert.equal((await book(2, 11, 13)).error.code, "NOT_AVAILABLE");
+  assert.equal((await book(3, 13, 14)).status, 201); // different dates
+  const both = await Promise.all([book(2, 20, 22), book(2, 21, 23)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+});
+
+test("booked stock cannot be sold or removed, and extensions are checked", async () => {
+  const sale = { branchId: branch, items: [{ productId: product, quantity: 1 }] };
+  assert.equal((await call(A, "POST", "/sales", sale)).error.code, "RESERVED");
+  assert.equal((await call(A, "POST", "/inventory/adjust", { productId: product, branchId: branch, change: -1, reason: "broken" })).error.code, "RESERVED");
+  const list = (await call(A, "GET", "/rentals")).data;
+  const first = list.find((r) => r.number === "R-000001");
+  assert.equal((await call(A, "POST", `/rentals/${first.id}/extend`, { dueDate: day(13) })).error.code, "NOT_AVAILABLE");
+  for (const r of list) assert.equal((await call(A, "POST", `/rentals/${r.id}/cancel`, {})).status, 200);
+});
+
+test("partial return, late fee, and deposit settlement", async () => {
+  const made = (await book(2, 0, 2, { paidPaise: 1_000, depositPaidPaise: 10_000 })).data;
+  assert.equal(made.depositHeldPaise, 10_000);
+  assert.equal((await give(made.id, 1)).data.status, "active");
+  assert.equal((await call(A, "GET", "/rentals/" + made.id)).data.items[0].returnedQty, 1);
+  await db.update(s.rentals).set({ startDate: day(-5), dueDate: day(-3) }).where(eq(s.rentals.id, made.id));
+  const done = (await give(made.id, 1, { damagePaise: 700 })).data;
+  assert.equal(done.lateFeePaise, 1_500);
+  assert.equal(done.totalPaise, 4_000 + 1_500 + 700);
+  assert.deepEqual([done.paidPaise, done.depositHeldPaise, done.status], [done.totalPaise, 0, "returned"]);
+  assert.equal(done.payments.find((p) => p.kind === "deposit_refund").amountPaise, 10_000 - (done.totalPaise - 1_000));
+  assert.equal((await give(made.id, 1)).status, 409);
+});
+
+test("an extension adds rent; deposit and payments are limited", async () => {
+  const made = (await book(1, 30, 31)).data;
+  const extended = (await call(A, "POST", `/rentals/${made.id}/extend`, { dueDate: day(34) })).data;
+  assert.equal(extended.totalPaise, 4_000);
+  const pay = (body) => call(A, "POST", `/rentals/${made.id}/payments`, { method: "upi", ...body });
+  assert.equal((await pay({ amountPaise: 5_001 })).error.code, "OVERPAID");
+  assert.equal((await pay({ amountPaise: 5_001, kind: "deposit" })).error.code, "DEPOSIT_TOO_HIGH");
+  assert.equal((await pay({ amountPaise: 5_000, kind: "deposit" })).status, 200);
+});
+
+test("another shop cannot reach a rental", async () => {
+  const [rental] = (await call(A, "GET", "/rentals")).data;
+  assert.equal((await call(B, "GET", `/rentals/${rental.id}`)).status, 404);
+  assert.equal((await call(B, "POST", `/rentals/${rental.id}/cancel`, {})).status, 404);
+  assert.deepEqual((await call(B, "GET", "/rentals")).data, []);
+});
