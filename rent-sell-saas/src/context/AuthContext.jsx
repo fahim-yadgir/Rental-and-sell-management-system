@@ -16,6 +16,18 @@ const AuthContext = createContext(null);
 const STORAGE_KEY = "rent_sell_user";
 const LAST_ROLE_KEY = "rent_sell_last_role";
 
+async function ownerPlan() {
+  const { plan, subscription, staffLimit } = await api("/subscription");
+  return {
+    staffLimit,
+    plan: {
+      plan: plan.name,
+      status: subscription?.status === "trial" ? "Trial" : "Active",
+      expiryDate: subscription ? new Date(subscription.endsAt).toLocaleDateString("en-CA") : "",
+    },
+  };
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
@@ -95,9 +107,11 @@ export function AuthProvider({ children }) {
     if (!user?.server) return;
     api("/auth/me")
       .then(async (me) => {
-        if (user.role !== "staff") return;
+        if (user.role !== "staff" && user.role !== "owner") return;
         const features = (await api("/shop")).features;
-        const fresh = { ...user, permissions: me.permissions, branchIds: me.branchIds, features };
+        const fresh = user.role === "owner"
+          ? { ...user, features, ...(await ownerPlan()) }
+          : { ...user, permissions: me.permissions, branchIds: me.branchIds, features };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
         setUser(fresh);
       })

@@ -4,10 +4,39 @@ import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import { useStored } from "../../data/store";
 import { initialCustomers, initialPayments, initialProducts, initialRentals, initialSales } from "../../data/sampleData";
 
+import { Link } from "react-router-dom";
+import { useServerSearch } from "../../data/serverSearch";
+
 const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
 
 // Everything about the sale, rental or product that a notification points to
 export default function AlertRecord({ reference }) {
+  const { user } = useAuth();
+  return user?.server ? <ServerRecord reference={reference} /> : <LocalRecord reference={reference} />;
+}
+
+function ServerRecord({ reference }) {
+  const { loading, products, sales, rentals } = useServerSearch(true);
+  const product = products.find((p) => p.code === reference);
+  const sale = sales.find((s) => s.id === reference);
+  const rental = rentals.find((r) => r.id === reference);
+  const bill = sale ?? rental;
+  if (!product && !bill) return <p className="text-xs text-slate-500">{loading ? "Loading…" : "Record not available."}</p>;
+
+  const rows = product
+    ? [["Product", product.name], ["Code", product.code], ["Category", product.category]]
+    : [[sale ? "Sale" : "Rental", bill.id], ["Customer", bill.customer]];
+  return (
+    <>
+      <DetailRows rows={rows} />
+      <Link to={product ? "/products" : sale ? "/sales" : "/rentals"} className="text-xs font-semibold text-blue-600">
+        Open the {product ? "Products" : sale ? "Sales" : "Rentals"} page
+      </Link>
+    </>
+  );
+}
+
+function LocalRecord({ reference }) {
   const { isStaff } = useAuth();
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [sales] = useStored("sales", initialSales);

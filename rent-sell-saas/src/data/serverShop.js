@@ -10,13 +10,14 @@ let cache = { userId: null, request: null };
 
 function fetchShop(userId) {
   if (cache.userId !== userId) {
-    cache = { userId, request: Promise.all([api("/shop"), loadBranches()]) };
+    // Staff without rental access are refused the rental settings, so those are optional
+    cache = { userId, request: Promise.all([api("/shop"), loadBranches(), api("/rentals/settings").catch(() => null)]) };
     cache.request.catch(() => (cache = { userId: null, request: null }));
   }
   return cache.request;
 }
 
-function merge(local, [shop, { branches, branchId }]) {
+function merge(local, [shop, { branches, branchId }, rental]) {
   const bill = shop.bill ?? {};
   const branch = branches.find((b) => b.id === branchId) ?? {};
   return {
@@ -29,6 +30,9 @@ function merge(local, [shop, { branches, branchId }]) {
     invoice: { ...local.invoice, footer: bill.footer ?? defaultSettings.invoice.footer, showGst: bill.showGst ?? true },
     tax: { ...local.tax, taxLabel: bill.taxLabel || defaultSettings.tax.taxLabel },
     branch: { address: branch.address, phone: branch.phone },
+    rental: rental
+      ? { ...local.rental, lateFee: rental.lateFeePaisePerDay / 100, gracePeriod: rental.graceDays }
+      : local.rental,
   };
 }
 

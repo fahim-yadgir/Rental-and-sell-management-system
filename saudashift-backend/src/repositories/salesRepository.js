@@ -27,6 +27,17 @@ export function salesRepository(db, { shopId, branchIds = null }) {
     }).from(s.purchases)
       .where(mine(s.purchases, inArray(s.purchases.supplierId, ids), ne(s.purchases.status, "cancelled"), inBranches(s.purchases)))
       .groupBy(s.purchases.supplierId) : [],
+    // Orders, spending and dues per customer. Rental deposits are not counted.
+    async customerTotals(ids) {
+      if (!ids.length) return [];
+      const totals = (table) => db.select({
+        customerId: table.customerId, orders: sql`count(*)`,
+        spent: sql`sum(${table.totalPaise})`, due: sql`sum(max(${table.totalPaise} - ${table.paidPaise}, 0))`,
+      }).from(table)
+        .where(mine(table, inArray(table.customerId, ids), ne(table.status, "cancelled"), inBranches(table)))
+        .groupBy(table.customerId);
+      return (await Promise.all([totals(s.sales), totals(s.rentals)])).flat();
+    },
     async outstanding(customerId) {
       const [row] = await db.select({ due: sql`coalesce(sum(${s.sales.totalPaise} - ${s.sales.paidPaise}), 0)` })
         .from(s.sales).where(mine(s.sales, eq(s.sales.customerId, customerId), inBranches(s.sales)));

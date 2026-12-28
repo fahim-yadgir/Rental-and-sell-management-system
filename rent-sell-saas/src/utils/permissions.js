@@ -76,6 +76,8 @@ function readSaved(key) {
 // The shop is matched by business name. Only an unexpired Active or Trial
 // subscription counts; otherwise the shop is on Basic.
 export function getSubscription(shopName = readSaved("settings")?.business?.name) {
+  const account = JSON.parse(localStorage.getItem("rent_sell_user") ?? "null");
+  if (account?.server && account.plan) return account.plan;
   const shop = (shopName ?? "").trim().toLowerCase();
   const today = new Date().toLocaleDateString("en-CA");
 
@@ -92,6 +94,8 @@ export function getCurrentPlan(shopName) {
 }
 
 export function getStaffLimit(plan = getCurrentPlan()) {
+  const account = JSON.parse(localStorage.getItem("rent_sell_user") ?? "null");
+  if (account?.server && account.staffLimit !== undefined && plan === account.plan?.plan) return account.staffLimit;
   // A limit the super admin set for this shop wins over the plan's limit
   const name = (readSaved("settings")?.business?.name ?? "").trim().toLowerCase();
   const shop = (readSaved("shops") ?? []).find((item) => item.name.trim().toLowerCase() === name);
@@ -175,10 +179,10 @@ export function standardStaffPermissions() {
 
 // Alerts and WhatsApp are not part of the Basic plan
 export function planHasExtras() {
-  // Signed-in staff carry the plan features the server reported
+  // Signed-in owners and staff carry the plan features the server reported
   try {
     const user = JSON.parse(localStorage.getItem("rent_sell_user"));
-    if (user?.server && user.role === "staff") return !!user.features?.includes("alerts");
+    if (user?.server && (user.role === "staff" || user.features)) return !!user.features?.includes("alerts");
   } catch {
     // fall through to the saved subscription
   }

@@ -28,6 +28,7 @@ import { useStored } from "../../data/store";
 import { useServerSales } from "../../data/serverSales";
 import { useServerRentals } from "../../data/serverRentals";
 import { useServerExpenses } from "../../data/serverExpenses";
+import { useServerPurchases } from "../../data/serverPurchases";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import { initialSales, initialRentals, initialPurchases, initialExpenses } from "../../data/sampleData";
 
@@ -50,9 +51,11 @@ export default function Reports() {
   const sales = shop.active ? shop.sales : localSales;
   const rentals = shop.active ? hire.rentals : localRentals;
   const spend = useServerExpenses(setLoadError);
-  const expenses = spend.active ? spend.expenses : localExpenses;
-  const [purchases] = useStored("purchases", initialPurchases);
   const [localExpenses] = useStored("expenses", initialExpenses);
+  const expenses = spend.active ? spend.expenses : localExpenses;
+  const buying = useServerPurchases(setLoadError);
+  const [localPurchases] = useStored("purchases", initialPurchases);
+  const purchases = buying.active ? buying.purchases : localPurchases;
 
   const records = useMemo(() => {
     const row = (type, id, date, party, amount, status) => ({ id, reference: id, type, date, party, amount, status });
@@ -65,7 +68,7 @@ export default function Reports() {
       ...rentals.filter((r) => !r.cancelled).map((r) =>
         row("Rental", r.id, r.date, r.customer, r.total - (r.deposit || 0), statusOf(r.paid, r.total))
       ),
-      ...purchases.map((p) => row("Purchase", p.id, p.date, p.supplier, p.total, p.status)),
+      ...purchases.filter((p) => p.status !== "Cancelled").map((p) => row("Purchase", p.id, p.date, p.supplier, p.total, p.status)),
       ...expenses.map((e) => row("Expense", e.id, e.date, e.title, e.amount, "Paid")),
     ].sort((a, b) => b.date.localeCompare(a.date));
   }, [sales, rentals, purchases, expenses]);

@@ -102,8 +102,6 @@ export function useServerRentals(onError, { all = false } = {}) {
   // Tax setting, customer and lines shared by create and edit
   async function prepare(form) {
     const digits = form.phone.replace(/\D/g, "").slice(-10);
-    // Only the owner may change tax and late fee settings
-    if (!isStaff) await send("/sales/tax-settings", "PUT", { enabled: Number(form.taxRate) > 0, rateBp: Math.round(Number(form.taxRate || 0) * 100), included: !!form.taxIncluded });
     const found = (await api(`/customers?limit=50&search=${digits}`)).find((c) => c.phone === digits);
     const customerId = (found ?? (await send("/customers", "POST", { name: form.customer, phone: digits }))).id;
     const lines = {};
@@ -111,13 +109,15 @@ export function useServerRentals(onError, { all = false } = {}) {
       const line = (lines[item.productId] ??= { productId: item.productId, quantity: 0, pricePaise: paise(item.rate) });
       line.quantity += Number(item.quantity);
     }
-    return { customerId, items: Object.values(lines) };
+    // Tax applies to this bill only; the server ignores it from staff
+    const tax = { enabled: Number(form.taxRate) > 0, rateBp: Math.round(Number(form.taxRate || 0) * 100), included: !!form.taxIncluded };
+    return { customerId, items: Object.values(lines), ...(!isStaff && { tax }) };
   }
 
   const update = (rental, form) => run(async () => {
-    const { customerId, items } = await prepare(form);
+    const { customerId, items, tax } = await prepare(form);
     await send(`/rentals/${rental.serverId}`, "PUT", {
-      customerId, items, startDate: form.startDate, dueDate: form.returnDate,
+      customerId, items, tax, startDate: form.startDate, dueDate: form.returnDate,
       discountPaise: paise(form.discount), depositPaise: paise(form.deposit),
     });
   });
@@ -125,11 +125,11 @@ export function useServerRentals(onError, { all = false } = {}) {
   const extend = (rental, dueDate) => run(() => send(`/rentals/${rental.serverId}/extend`, "POST", { dueDate }));
 
   const create = (form) => run(async () => {
-    const { customerId, items } = await prepare(form);
+    const { customerId, items, tax } = await prepare(form);
     const { branchId } = await loadBranches();
 
     const rental = await send("/rentals", "POST", {
-      branchId, customerId, items, startDate: form.startDate, dueDate: form.returnDate,
+      branchId, customerId, items, tax, startDate: form.startDate, dueDate: form.returnDate,
       discountPaise: paise(form.discount), depositPaise: paise(form.deposit),
     });
     if (form.method === "Cash + Online") {

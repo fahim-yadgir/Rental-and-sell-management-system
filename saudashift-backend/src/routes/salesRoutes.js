@@ -37,6 +37,7 @@ function contactRoutes(table, module, create, update) {
 
 export const customerRoutes = contactRoutes(s.customers, "customers", salesSchemas.createCustomer, salesSchemas.updateCustomer);
 customerRoutes.get("/:id", requirePermission("customers", "view"), async (c) => ok(c, await service(c).customer(c.req.param("id"))));
+customerRoutes.delete("/:id", requireRole("owner"), async (c) => ok(c, await service(c).deleteCustomer(c.req.param("id"))));
 export const supplierRoutes = contactRoutes(s.suppliers, "purchases", salesSchemas.createSupplier, salesSchemas.updateSupplier);
 
 supplierRoutes.delete("/:id", requireRole("owner"), async (c) => ok(c, await service(c).deleteSupplier(c.req.param("id"))));

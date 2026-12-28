@@ -7,17 +7,18 @@ const lines = z.array(z.strictObject({ productId: id, quantity: z.number().int()
   .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, "List each product once.");
 
 // A booking may set its own daily price (owner only)
+const billTax = z.strictObject({ enabled: z.boolean(), rateBp: z.number().int().min(0).max(5000), included: z.boolean() }).optional();
 const priced = z.array(z.strictObject({ productId: id, quantity: z.number().int().min(1).max(100_000), pricePaise: paise.optional() })).min(1).max(40)
   .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, "List each product once.");
 
 export const rentalSchemas = {
   update: z.strictObject({
     customerId: id, startDate: z.iso.date(), dueDate: z.iso.date(), items: priced,
-    discountPaise: paise.default(0), depositPaise: paise, refundMethod: method.default("cash"),
+    discountPaise: paise.default(0), depositPaise: paise, tax: billTax, refundMethod: method.default("cash"),
   }),
   create: z.strictObject({
     branchId: id, customerId: id, startDate: z.iso.date(), dueDate: z.iso.date(), items: priced,
-    discountPaise: paise.default(0), paidPaise: paise.default(0), depositPaise: paise.optional(), depositPaidPaise: paise.default(0), method: method.default("cash"),
+    discountPaise: paise.default(0), paidPaise: paise.default(0), depositPaise: paise.optional(), depositPaidPaise: paise.default(0), method: method.default("cash"), tax: billTax,
   }),
   payment: z.strictObject({ amountPaise: paise.min(1), method, kind: z.enum(["rent", "deposit"]).default("rent") }),
   extend: z.strictObject({ dueDate: z.iso.date() }),

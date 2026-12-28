@@ -83,9 +83,6 @@ export function useServerSales(onError, statusFor = defaultStatus) {
 
   const create = ({ customer, phone, items, discount, taxRate, taxIncluded, paid, method, cashPart }) => run(async () => {
     const digits = phone.replace(/\D/g, "").slice(-10);
-    // The server works out the tax, so give it the website's current setting
-    // Only the owner may change tax settings
-    if (!isStaff) await send("/sales/tax-settings", "PUT", { enabled: Number(taxRate) > 0, rateBp: Math.round(Number(taxRate) * 100), included: !!taxIncluded });
     const quantities = {};
     for (const item of items) quantities[item.productId] = (quantities[item.productId] || 0) + Number(item.quantity);
     const [{ branchId }, customerId] = await Promise.all([loadBranches(), findOrAddCustomer(customer, digits)]);
@@ -95,6 +92,8 @@ export function useServerSales(onError, statusFor = defaultStatus) {
       branchId, customerId,
       items: Object.entries(quantities).map(([productId, quantity]) => ({ productId, quantity })),
       discountPaise: paise(discount),
+      // Applies to this bill only; the server ignores it from staff
+      ...(!isStaff && { tax: { enabled: Number(taxRate) > 0, rateBp: Math.round(Number(taxRate || 0) * 100), included: !!taxIncluded } }),
       paidPaise: paise(split ? cashPart : paid),
       method: split ? "cash" : METHODS[method] ?? "cash",
     });

@@ -26,6 +26,7 @@ export function tenantRepository(db, tenant) {
   };
 
   return {
+    match: (table, column, value) => eq(table[column], value),
     list: (table, { where, limit = 50, offset = 0 } = {}) =>
       db.select().from(table).where(scope(table, where)).limit(Math.min(limit, 100)).offset(offset),
     async get(table, id) {

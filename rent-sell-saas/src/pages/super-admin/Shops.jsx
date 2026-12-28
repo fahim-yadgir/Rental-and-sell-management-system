@@ -2,6 +2,8 @@ import { initialStaff } from "../../data/sampleData";
 import { useEffect, useMemo, useState } from "react";
 import { useStored } from "../../data/store";
 import { assignPlan, planOf } from "../../data/assignPlan";
+import { useAuth } from "../../context/AuthContext";
+import ServerShops from "./ServerShops";
 import { defaultSettings } from "../../data/sampleData";
 import { initialSubscriptions } from "../../data/plans";
 import { getCurrentPlan } from "../../utils/permissions";
@@ -149,6 +151,12 @@ const planTone = { Basic: "slate", Plus: "blue", Pro: "green", Business: "amber"
 const statusTone = { Active: "green", Pending: "amber", Suspended: "red" };
 
 export default function Shops() {
+  const { user } = useAuth();
+  // A signed-in Super Admin manages the shops on the backend
+  return user?.server ? <ServerShops /> : <LocalShops />;
+}
+
+function LocalShops() {
   const [savedShops, setShops] = useStored("shops", initialShops);
   const [settings] = useStored("settings", defaultSettings);
 

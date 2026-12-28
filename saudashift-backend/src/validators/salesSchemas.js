@@ -24,6 +24,8 @@ export const salesSchemas = {
   createSale: z.strictObject({
     branchId: id, customerId: id.optional(), items: lines,
     discountPaise: paise.default(0), paidPaise: paise.default(0), method: method.default("cash"),
+    // Tax for this bill only (owner); without it the shop setting applies
+    tax: z.strictObject({ enabled: z.boolean(), rateBp: z.number().int().min(0).max(5000), included: z.boolean() }).optional(),
   }),
   payment: z.strictObject({ amountPaise: paise.min(1), method }),
   returnItems: z.strictObject({ items: lines, reason: z.string().trim().min(2).max(200), refundMethod: method.default("cash") }),

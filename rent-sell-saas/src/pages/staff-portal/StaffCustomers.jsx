@@ -29,6 +29,7 @@ import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
 import { useCustomerTotals } from "../../data/shop";
+import { useServerCustomers } from "../../data/serverCustomers";
 import { initialCustomers } from "../../data/sampleData";
 
 const emptyForm = {
@@ -100,7 +101,11 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 
 export default function StaffCustomers() {
   const [savedCustomers, setCustomers] = useStored("customers", initialCustomers);
-  const customers = useCustomerTotals(savedCustomers);
+  const localCustomers = useCustomerTotals(savedCustomers);
+  // Signed-in owners and staff use the backend
+  const [loadError, setLoadError] = useState("");
+  const server = useServerCustomers(setLoadError);
+  const customers = server.active ? server.customers : localCustomers;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 
@@ -195,7 +200,16 @@ export default function StaffCustomers() {
 
     if (!(await askConfirm(editingCustomer ? "Save changes to this customer?" : "Add this customer?"))) return;
 
-    if (editingCustomer) {
+    if (server.active) {
+      try {
+        await server.save(form, editingCustomer);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+      setShare(contactMessage(form, "customer"));
+      showToast("Customer saved.");
+    } else if (editingCustomer) {
       setCustomers((previous) =>
         previous.map((customer) =>
           customer.id === editingCustomer.id
@@ -324,6 +338,8 @@ export default function StaffCustomers() {
       </div>
 
       <DateFilter value={dateFilter} onChange={setDateFilter} />
+
+      {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
 
       {/* SUMMARY CARDS */}
 

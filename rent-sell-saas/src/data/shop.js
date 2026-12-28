@@ -125,9 +125,9 @@ const rupees = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 // saved. An id changes when the situation changes, so the alert comes back.
 export function useAlerts() {
   const { user } = useAuth();
-  // Signed-in staff get alerts from the server; read and dismissed marks stay in this browser
-  const serverStaff = !!user?.server && user.role === "staff";
-  const remote = useServerAlerts(serverStaff && !!user.permissions?.notifications?.view);
+  // Signed-in users get alerts from the server; read and dismissed marks stay in this browser
+  const onServer = !!user?.server && (user.role === "owner" || user.role === "staff");
+  const remote = useServerAlerts(onServer && (user.role === "owner" || !!user.permissions?.notifications?.view));
   const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [sales] = useStored("sales", initialSales);
   const [rentals] = useStored("rentals", initialRentals);
@@ -173,7 +173,7 @@ export function useAlerts() {
 
   // Settings > Notifications decides which kinds are shown
   const switches = { stock: "lowStock", due: "upcomingRental", overdue: "overdueRental", pay: "pendingPayment", expiry: "expiry" };
-  const source = serverStaff
+  const source = onServer
     ? remote.map((a) => ({ ...a, time: "Today", read: state[a.id] === "read" }))
     : all;
   const alerts = source.filter(

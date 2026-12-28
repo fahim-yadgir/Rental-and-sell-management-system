@@ -8,12 +8,14 @@ export function useServerAlerts(active) {
   useEffect(() => {
     if (!active) return;
     let stopped = false;
+    // Skipped while the tab is hidden, to save database reads
     const load = () =>
+      !document.hidden &&
       api("/alerts")
         .then(({ items }) => !stopped && setAlerts(items))
         .catch(() => {});
     load();
-    const timer = setInterval(load, 60_000);
+    const timer = setInterval(load, 5 * 60_000);
     return () => {
       stopped = true;
       clearInterval(timer);

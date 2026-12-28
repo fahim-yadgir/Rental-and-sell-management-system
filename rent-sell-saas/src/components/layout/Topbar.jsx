@@ -9,6 +9,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useStored } from "../../data/store";
 import { initialProducts, initialCustomers, initialSales, initialRentals } from "../../data/sampleData";
 import { useAlerts } from "../../data/shop";
+import { useServerSearch } from "../../data/serverSearch";
 
 const rowClass =
   "block w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100";
@@ -17,10 +18,15 @@ const rowClass =
 function ShopTools() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [products] = useStored("products", initialProducts, "rent-sell-products-v1");
-  const [customers] = useStored("customers", initialCustomers);
-  const [sales] = useStored("sales", initialSales);
-  const [rentals] = useStored("rentals", initialRentals);
+  const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
+  const [localCustomers] = useStored("customers", initialCustomers);
+  const [localSales] = useStored("sales", initialSales);
+  const [localRentals] = useStored("rentals", initialRentals);
+  // Signed-in users search their backend records, loaded when they start typing
+  const server = useServerSearch(!!query.trim());
+  const { products, customers, sales, rentals } = server.active
+    ? server
+    : { products: localProducts, customers: localCustomers, sales: localSales, rentals: localRentals };
   const [alerts] = useAlerts();
   const unread = alerts.filter((a) => !a.read).length;
 
@@ -63,7 +69,7 @@ function ShopTools() {
                 <span className="text-slate-400">{r.info}</span>
               </button>
             ))}
-            {!results.length && <p className="px-3 py-2 text-xs text-slate-400">No matches found.</p>}
+            {!results.length && <p className="px-3 py-2 text-xs text-slate-400">{server.loading ? "Searching…" : "No matches found."}</p>}
           </div>
         )}
       </div>
@@ -127,7 +133,7 @@ export default function Topbar({ user, onMenuClick }) {
             <strong className="text-xs text-slate-800">{user?.name || "User"}</strong>
             <span className="text-[10px] text-slate-500">
               {roleName}
-              {user?.role === "owner" && ` · ${getBranches().find((b) => b.id === activeBranch())?.name ?? ""}`}
+              {user?.role === "owner" && !sessionUser?.server && ` · ${getBranches().find((b) => b.id === activeBranch())?.name ?? ""}`}
             </span>
           </span>
           <ChevronDown size={16} className="hidden text-slate-500 md:block" />
@@ -136,7 +142,7 @@ export default function Topbar({ user, onMenuClick }) {
         {menuOpen && (
           <div className="absolute top-[46px] right-0 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
             <p className="truncate px-3 py-2 text-[11px] text-slate-400">{user?.email}</p>
-            {user?.role === "owner" && <BranchSwitcher />}
+            {user?.role === "owner" && !sessionUser?.server && <BranchSwitcher />}
             {user?.role === "owner" && (
               <button type="button" className={rowClass} onClick={() => go("/settings")}>
                 Settings

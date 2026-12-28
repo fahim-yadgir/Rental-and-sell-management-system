@@ -26,6 +26,7 @@ const Reports = lazy(() => import("./pages/reports/Reports"));
 const Staff = lazy(() => import("./pages/staff/Staff"));
 const Branches = lazy(() => import("./pages/branches/Branches"));
 const Settings = lazy(() => import("./pages/settings/Settings"));
+const ServerAdmin = lazy(() => import("./pages/super-admin/ServerAdmin"));
 const SuperAdminDashboard = lazy(() => import("./pages/super-admin/SuperAdminDashboard"));
 const Shops = lazy(() => import("./pages/super-admin/Shops"));
 const Subscriptions = lazy(() => import("./pages/super-admin/Subscriptions"));
@@ -68,15 +69,16 @@ const routes = [
   { path: "whatsapp-admin", element: <WhatsAppAdmin />, roles: SUPER_ADMIN },
 
   // Super admin
-  { path: "super-admin", element: <SuperAdminDashboard />, roles: SUPER_ADMIN },
+  { path: "super-admin", element: <BySession server="dashboard" local={<SuperAdminDashboard />} />, roles: SUPER_ADMIN },
   { path: "shops", element: <Shops />, roles: SUPER_ADMIN },
   { path: "owners", element: <Navigate to="/shops" replace />, roles: SUPER_ADMIN },
-  { path: "subscriptions", element: <Subscriptions />, roles: SUPER_ADMIN },
-  { path: "platform-revenue", element: <Revenue />, roles: SUPER_ADMIN },
-  { path: "platform-reports", element: <PlatformReports />, roles: SUPER_ADMIN },
-  { path: "activity", element: <ActivityMonitoring />, roles: SUPER_ADMIN },
-  { path: "support", element: <Support />, roles: SUPER_ADMIN },
-  { path: "platform-settings", element: <PlatformSettings />, roles: SUPER_ADMIN },
+  { path: "help", element: <ServerAdmin page="help" />, roles: ["owner"] },
+  { path: "subscriptions", element: <BySession server="subscriptions" local={<Subscriptions />} />, roles: SUPER_ADMIN },
+  { path: "platform-revenue", element: <BySession server="revenue" local={<Revenue />} />, roles: SUPER_ADMIN },
+  { path: "platform-reports", element: <BySession server="reports" local={<PlatformReports />} />, roles: SUPER_ADMIN },
+  { path: "activity", element: <BySession server="activity" local={<ActivityMonitoring />} />, roles: SUPER_ADMIN },
+  { path: "support", element: <BySession server="support" local={<Support />} />, roles: SUPER_ADMIN },
+  { path: "platform-settings", element: <BySession server="settings" local={<PlatformSettings />} />, roles: SUPER_ADMIN },
 ];
 
 function PlusOnly({ children }) {
@@ -85,6 +87,11 @@ function PlusOnly({ children }) {
 }
 
 // Staff use their own copies of these pages (src/pages/staff-portal)
+// Server sign-ins see live data; demo sessions keep the browser version
+function BySession({ server, local }) {
+  return useAuth().user?.server ? <ServerAdmin page={server} /> : local;
+}
+
 function ByRole({ owner, staff, module }) {
   const { user } = useAuth();
   const can = useCan();

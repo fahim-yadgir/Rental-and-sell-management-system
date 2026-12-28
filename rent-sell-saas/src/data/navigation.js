@@ -99,6 +99,7 @@ export const ownerNavigation = [
       },
       { label: "WhatsApp Automation", path: "/whatsapp", icon: MessageCircle, roles: ["owner"] },
       { label: "WhatsApp Wallet", path: "/whatsapp-wallet", icon: Wallet, roles: ["owner"] },
+      { label: "Support", path: "/help", icon: MessageCircle, roles: ["owner"] },
       {
         label: "Settings",
         path: "/settings",

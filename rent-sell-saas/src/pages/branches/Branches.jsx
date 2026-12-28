@@ -5,12 +5,20 @@ import { btnPrimary, btnSecondary, btnDanger, formInput } from "../../components
 import { askConfirm } from "../../components/ui/Confirm";
 import { getBranches, readList, writeList, saveBranch, deleteBranch } from "../../data/branches";
 import { rentedUnits } from "../../data/shop";
+import { useAuth } from "../../context/AuthContext";
+import ServerBranches from "./ServerBranches";
 
 const card = "rounded-xl border border-slate-200 bg-white p-4";
 const money = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const sum = (list, key) => list.reduce((total, item) => total + Number(item[key] || 0), 0);
 
 export default function Branches() {
+  const { user } = useAuth();
+  // Signed-in owners manage backend branches
+  return user?.server ? <ServerBranches /> : <LocalBranches />;
+}
+
+function LocalBranches() {
   const [, setVersion] = useState(0);
   const [message, setMessage] = useState("");
   const [date, setDate] = useState(emptyDateFilter);

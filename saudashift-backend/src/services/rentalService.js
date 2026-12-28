@@ -94,7 +94,7 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
       if (input.depositPaise !== undefined) depositPaise = input.depositPaise; // the deposit agreed on the bill
       const subtotalPaise = lines.reduce((sum, l) => sum + l.quantity * l.pricePaise * days, 0);
       if (discountPaise > subtotalPaise) throw bad("BAD_DISCOUNT", "The discount is more than the bill.");
-      const { taxPaise, totalPaise } = taxFor(subtotalPaise - discountPaise, (await settings()).tax);
+      const { taxPaise, totalPaise } = taxFor(subtotalPaise - discountPaise, (user.role === "owner" && input.tax) || (await settings()).tax);
       if (paidPaise > totalPaise) throw bad("OVERPAID", "The payment is more than the amount due.");
       if (depositPaidPaise > depositPaise) throw bad("DEPOSIT_TOO_HIGH", "That is more than the deposit required.");
       if ((paidPaise || depositPaidPaise) && !allowed("collectPayment")) throw new AppError(403, "FORBIDDEN", "You cannot collect payments.");
@@ -157,7 +157,7 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
       const days = Math.max(1, daysBetween(startDate, dueDate));
       const subtotalPaise = lines.reduce((sum, l) => sum + l.quantity * l.pricePaise * days, 0);
       if (discountPaise > subtotalPaise) throw bad("BAD_DISCOUNT", "The discount is more than the bill.");
-      const { taxPaise, totalPaise } = taxFor(subtotalPaise - discountPaise, (await settings()).tax);
+      const { taxPaise, totalPaise } = taxFor(subtotalPaise - discountPaise, (user.role === "owner" && input.tax) || (await settings()).tax);
 
       // Money above the new bill or deposit is recorded as refunded
       const extra = Math.max(0, rental.paidPaise - totalPaise);

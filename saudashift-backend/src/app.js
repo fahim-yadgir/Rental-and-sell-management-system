@@ -1,3 +1,4 @@
+import { platformRoutes, supportRoutes } from "./routes/platformRoutes.js";
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
@@ -37,6 +38,8 @@ app.route("/api/v1/expenses", expenseRoutes);
 app.route("/api/v1/admin", admin);
 app.route("/api/v1/admin", adminPlanRoutes);
 app.route("/api/v1/plans", planList);
+app.route("/api/v1/support", supportRoutes);
+app.route("/api/v1/admin", platformRoutes);
 app.route("/api/v1/subscription", subscriptionRoutes);
 app.notFound(notFound);
 app.onError(onError);

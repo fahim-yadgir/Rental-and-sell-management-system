@@ -1,4 +1,10 @@
 import { app } from "./app.js";
+import { cleanup } from "./jobs/cleanup.js";
 
-// Queue and Cron handlers are added here in Phase 16
-export default { fetch: app.fetch };
+export default {
+  fetch: app.fetch,
+  // Runs on the Cron Trigger in wrangler.jsonc
+  scheduled(_event, env, ctx) {
+    ctx.waitUntil(cleanup(env));
+  },
+};

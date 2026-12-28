@@ -29,6 +29,7 @@ import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
 import { useCustomerTotals } from "../../data/shop";
+import { useServerCustomers } from "../../data/serverCustomers";
 import { initialCustomers } from "../../data/sampleData";
 
 const emptyForm = {
@@ -100,7 +101,11 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
 
 export default function Customers() {
   const [savedCustomers, setCustomers] = useStored("customers", initialCustomers);
-  const customers = useCustomerTotals(savedCustomers);
+  const localCustomers = useCustomerTotals(savedCustomers);
+  // Signed-in owners and staff use the backend
+  const [loadError, setLoadError] = useState("");
+  const server = useServerCustomers(setLoadError);
+  const customers = server.active ? server.customers : localCustomers;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
 
@@ -195,7 +200,16 @@ export default function Customers() {
 
     if (!(await askConfirm(editingCustomer ? "Save changes to this customer?" : "Add this customer?"))) return;
 
-    if (editingCustomer) {
+    if (server.active) {
+      try {
+        await server.save(form, editingCustomer);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+      setShare(contactMessage(form, "customer"));
+      showToast("Customer saved.");
+    } else if (editingCustomer) {
       setCustomers((previous) =>
         previous.map((customer) =>
           customer.id === editingCustomer.id
@@ -229,7 +243,14 @@ export default function Customers() {
 
     if (!confirmed) return;
 
-    setCustomers((previous) =>
+    if (server.active) {
+      try {
+        await server.remove(customer);
+      } catch (error) {
+        showToast(error.message);
+        return;
+      }
+    } else setCustomers((previous) =>
       previous.filter((item) => item.id !== customer.id)
     );
 
@@ -238,6 +259,14 @@ export default function Customers() {
     }
 
     showToast("Customer deleted successfully.");
+  };
+
+  // Customers saved in this browser that the server does not have yet
+  const notCopied = server.active && server.loaded ? savedCustomers.filter((c) => !server.has(c)) : [];
+  const copyOld = async () => {
+    if (!(await askConfirm(`Copy ${notCopied.length} customers saved in this browser? Contact details only; old balances are not copied.`))) return;
+    const { added, failed } = await server.copy(notCopied);
+    showToast(`Copied ${added}. Failed: ${failed.length}${failed.length ? ` (${failed[0]})` : ""}.`);
   };
 
   const exportCSV = () => {
@@ -323,7 +352,15 @@ export default function Customers() {
         </div>
       </div>
 
+      {notCopied.length > 0 && (
+        <button type="button" className={`${btnSecondary} self-start`} onClick={copyOld}>
+          Copy {notCopied.length} from this browser
+        </button>
+      )}
+
       <DateFilter value={dateFilter} onChange={setDateFilter} />
+
+      {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
 
       {/* SUMMARY CARDS */}
 

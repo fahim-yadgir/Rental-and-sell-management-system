@@ -37,6 +37,7 @@ import { useStored } from "../../data/store";
 import { initialSubscriptions } from "../../data/plans";
 import { getCurrentPlan, getStaffLimit, getSubscription, planHasExtras } from "../../utils/permissions";
 import OwnerPlans from "../../components/ui/OwnerPlans";
+import ServerPlans from "../../components/ui/ServerPlans";
 import { useClearSampleData } from "../../data/shop";
 import { defaultSettings } from "../../data/sampleData";
 
@@ -95,8 +96,8 @@ export default function Settings() {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!onServer) return;
-    api("/shop")
-      .then(({ name, address, phone, gstin, bill }) => {
+    Promise.all([api("/shop"), api("/sales/tax-settings"), api("/rentals/settings")])
+      .then(([{ name, address, phone, gstin, bill }, savedTax, savedRental]) => {
         setSettings((previous) => {
           const { footer, showGst, taxLabel, ...contact } = bill ?? {};
           return {
@@ -106,7 +107,11 @@ export default function Settings() {
               ...((bill || address) && { address }), ...((bill || phone) && { phone }), ...((bill || gstin) && { gstin }),
             },
             invoice: { ...previous.invoice, ...(bill && { footer, showGst }) },
-            tax: { ...previous.tax, ...(taxLabel && { taxLabel }) },
+            tax: {
+              ...previous.tax, ...(taxLabel && { taxLabel }),
+              enabled: savedTax.enabled, pricesIncludeTax: savedTax.included, gstRate: savedTax.rateBp / 100,
+            },
+            rental: { ...previous.rental, lateFee: savedRental.lateFeePaisePerDay / 100, gracePeriod: savedRental.graceDays },
           };
         });
         setLoaded(true);
@@ -115,9 +120,10 @@ export default function Settings() {
   }, [onServer]);
 
   const saveToServer = async () => {
-    const { business, invoice, tax } = settings;
+    const { business, invoice, tax, rental } = settings;
     const text = (value) => String(value ?? "").trim();
     const { csrfToken } = await api("/auth/me");
+    const put = (path, body) => api(path, { method: "PUT", csrf: csrfToken, body });
     await api("/shop", {
       method: "PATCH",
       csrf: csrfToken,
@@ -128,6 +134,12 @@ export default function Settings() {
           footer: text(invoice.footer), taxLabel: text(tax.taxLabel), showGst: !!invoice.showGst,
         },
       },
+    });
+    await put("/sales/tax-settings", {
+      enabled: !!tax.enabled, included: !!tax.pricesIncludeTax, rateBp: Math.round(Number(tax.gstRate || 0) * 100),
+    });
+    await put("/rentals/settings", {
+      lateFeePaisePerDay: Math.round(Number(rental.lateFee || 0) * 100), graceDays: Math.trunc(Number(rental.gracePeriod) || 0),
     });
   };
 
@@ -289,8 +301,9 @@ export default function Settings() {
       />
 
       <div className="grid grid-cols-1 gap-4 min-[701px]:grid-cols-2">
-        {field("invoice", "prefix", "Invoice Prefix")}
-        {field("invoice", "nextNumber", "Next Invoice Number", {
+        {/* The server numbers its own bills */}
+        {!onServer && field("invoice", "prefix", "Invoice Prefix")}
+        {!onServer && field("invoice", "nextNumber", "Next Invoice Number", {
           type: "number",
           min: "1",
         })}
@@ -528,7 +541,7 @@ export default function Settings() {
           ))}
         </div>
 
-        <OwnerPlans business={settings.business} showToast={showToast} />
+        {onServer ? <ServerPlans showToast={showToast} /> : <OwnerPlans business={settings.business} showToast={showToast} />}
       </div>
 
     </>

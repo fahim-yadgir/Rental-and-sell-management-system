@@ -140,3 +140,35 @@ test("manual payments and bill payments are described and protected", async () =
   assert.equal((await call(A, "PATCH", `/payments/${made.id}`, { amountPaise: 950 })).data.amountPaise, 950);
   assert.equal((await call(A, "DELETE", `/payments/${made.id}`)).status, 200);
 });
+
+test("customer totals and safe delete", async () => {
+  const item = (await call(A, "POST", "/products", { code: "CU", name: "Tap", type: "sell", salePricePaise: 1_000 })).data.id;
+  await call(A, "POST", "/inventory/adjust", { branchId: branch, productId: item, change: 5, reason: "opening" });
+  const buyer = (await call(A, "POST", "/customers", { name: "Meera" })).data.id;
+  await call(A, "POST", "/sales", { branchId: branch, customerId: buyer, items: [{ productId: item, quantity: 2 }], paidPaise: 500 });
+  const row = (await call(A, "GET", "/customers?search=Meera")).data[0];
+  assert.deepEqual([row.orderCount, row.spentPaise, row.duePaise], [1, 2_000, 1_500]);
+  assert.equal((await call(A, "DELETE", `/customers/${buyer}`)).error.code, "CUSTOMER_IN_USE");
+  const unused = (await call(A, "POST", "/customers", { name: "Nobody" })).data.id;
+  assert.equal((await call(B, "DELETE", `/customers/${unused}`)).status, 404);
+  assert.equal((await call(A, "DELETE", `/customers/${unused}`)).status, 200);
+});
+
+test("the admin shop list carries plan and staff count", async () => {
+  const { shopRepository } = await import("../src/repositories/shopRepository.js");
+  const list = () => shopRepository(db).list({ search: "", limit: 20, offset: 0 });
+  const mine = async () => (await list()).find((r) => r.shop.id === A.shopId);
+  assert.equal((await mine()).planName, null);
+  await db.insert(s.subscriptions).values({ shopId: A.shopId, planId: "plan_plus", status: "active", startsAt: 0, endsAt: Date.now() + 100_000 });
+  assert.equal((await mine()).planName, "Plus");
+  assert.equal(typeof (await mine()).staffCount, "number");
+});
+
+test("a bill's tax does not change the shop setting", async () => {
+  const item = (await call(A, "POST", "/products", { code: "TX", name: "Nail", type: "sell", salePricePaise: 1_000 })).data.id;
+  await call(A, "POST", "/inventory/adjust", { branchId: branch, productId: item, change: 1, reason: "opening" });
+  const before = (await call(A, "GET", "/sales/tax-settings")).data;
+  const sale = (await call(A, "POST", "/sales", { branchId: branch, items: [{ productId: item, quantity: 1 }], tax: { enabled: true, rateBp: 500, included: false } })).data;
+  assert.equal(sale.totalPaise, 1_050);
+  assert.deepEqual((await call(A, "GET", "/sales/tax-settings")).data, before);
+});

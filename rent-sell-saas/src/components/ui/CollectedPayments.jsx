@@ -1,12 +1,18 @@
+import { useState } from "react";
 import { useStored } from "../../data/store";
+import { useServerPayments } from "../../data/serverPayments";
 import { initialPayments } from "../../data/sampleData";
 
 // Shows who collected the money for one sale or rental
 export default function CollectedPayments({ reference }) {
-  const [payments] = useStored("payments", initialPayments);
+  const [localPayments] = useStored("payments", initialPayments);
+  const [error, setError] = useState("");
+  const server = useServerPayments(setError);
+  const payments = server.active ? server.payments : localPayments;
   const received = payments.filter(
     (p) => p.reference === reference && p.type === "Customer Payment"
   );
+  if (error) return <p role="alert" className="text-xs text-red-600">{error}</p>;
   if (!received.length) return null;
 
   return (

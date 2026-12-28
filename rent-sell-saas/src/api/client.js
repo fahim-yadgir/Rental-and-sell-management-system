@@ -1,8 +1,14 @@
 // Talks to the SaudaShift backend. The session is a secure cookie set by the server.
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8787/api/v1";
 
+const listeners = new Set();
+export const onDataChange = (listener) => listeners.add(listener);
+const changed = () => listeners.forEach((listener) => listener());
+
 export async function api(path, { method = "GET", body, csrf, key } = {}) {
   let res;
+  // Saving, deleting, signing in or out makes saved lists out of date
+  if (method !== "GET") changed();
   try {
     res = await fetch(BASE + path, {
       method,
@@ -17,6 +23,9 @@ export async function api(path, { method = "GET", body, csrf, key } = {}) {
   } catch {
     throw new Error("Cannot reach the server. Is the backend running?");
   }
+
+  // Again after the save, for lists read while it was running
+  if (method !== "GET") changed();
 
   const json = await res.json().catch(() => null);
   if (!res.ok || !json?.success) {

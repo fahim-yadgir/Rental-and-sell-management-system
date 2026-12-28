@@ -64,7 +64,7 @@ export function salesService({ sales, repo, shops, user, tenant }) {
     },
 
     // Prices and totals come from the database, never from the browser
-    async create(key, { branchId, customerId, items, discountPaise, paidPaise, method }) {
+    async create(key, { branchId, customerId, items, discountPaise, paidPaise, method, tax: billTax }) {
       await find(s.branches, branchId, "Branch");
       if (customerId) await find(s.customers, customerId, "Customer");
       const found = await sales.productsByIds(items.map((i) => i.productId));
@@ -78,7 +78,7 @@ export function salesService({ sales, repo, shops, user, tenant }) {
       const subtotalPaise = lines.reduce((sum, l) => sum + l.quantity * l.pricePaise, 0);
       if (discountPaise > subtotalPaise) throw bad("BAD_DISCOUNT", "The discount is more than the bill.");
       const net = subtotalPaise - discountPaise;
-      const tax = await taxSettings();
+      const tax = (user.role === "owner" && billTax) || (await taxSettings());
       const rate = tax.enabled ? tax.rateBp : 0;
       const taxPaise = Math.round((net * rate) / (tax.included ? 10_000 + rate : 10_000));
       const totalPaise = tax.included ? net : net + taxPaise;
@@ -136,12 +136,30 @@ export function salesService({ sales, repo, shops, user, tenant }) {
 
     async contacts(table, query) {
       const rows = await sales.contacts(table, query);
-      if (table !== s.suppliers) return rows;
+      if (table === s.customers) {
+        const totals = await sales.customerTotals(rows.map((row) => row.id));
+        return rows.map((row) => {
+          const own = totals.filter((t) => t.customerId === row.id);
+          const sum = (field) => own.reduce((value, t) => value + t[field], 0);
+          return { ...row, orderCount: sum("orders"), spentPaise: sum("spent"), duePaise: sum("due") };
+        });
+      }
       const totals = await sales.supplierTotals(rows.map((row) => row.id));
       return rows.map((row) => {
         const { purchaseCount = 0, totalPaise = 0, paidPaise = 0 } = totals.find((t) => t.supplierId === row.id) ?? {};
         return { ...row, purchaseCount, totalPaise, paidPaise, duePaise: totalPaise - paidPaise };
       });
+    },
+    // Customers with bills or history stay, so those records keep their name
+    async deleteCustomer(id) {
+      await find(s.customers, id, "Customer");
+      try {
+        await repo.remove(s.customers, id);
+      } catch (error) {
+        if (!/FOREIGN KEY/i.test(`${error.message} ${error.cause?.message ?? ""}`)) throw error;
+        throw new AppError(409, "CUSTOMER_IN_USE", "This customer has bills or history, so it cannot be deleted.");
+      }
+      return { deleted: true };
     },
     // Suppliers with purchase records stay, so those bills keep their name
     async deleteSupplier(id) {
