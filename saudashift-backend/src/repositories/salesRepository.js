@@ -33,8 +33,43 @@ export function salesRepository(db, { shopId, branchIds = null }) {
     .where(mine(s.saleItems, filter));
   const payment = (values) => db.insert(s.payments).values({ shopId, refType: "sale", ...values });
 
+  // One customer's figure across sales and rentals. Matches customerTotals below
+  const perCustomer = (figure) => {
+    const of = (table) => sql`coalesce((select ${figure} from ${sql.raw(table)} where shop_id = ${shopId} and customer_id = "customers"."id"
+      and status != 'cancelled' ${branchIds ? sql`and branch_id in ${branchIds}` : sql``}), 0)`;
+    return sql`(${of("sales")} + ${of("rentals")})`;
+  };
+  const customerFilter = ({ search, balance, from, to }) => {
+    const t = s.customers;
+    const term = `%${search}%`;
+    const due = perCustomer(sql`sum(max(total_paise - paid_paise, 0))`);
+    return mine(t,
+      search ? or(like(t.name, term), like(t.phone, term), like(t.email, term), like(t.id, `${search.replace(/^cus-/i, "")}%`)) : undefined,
+      balance === "outstanding" ? sql`${due} > 0` : balance === "clear" ? sql`${due} = 0` : undefined,
+      from === undefined ? undefined : sql`${t.createdAt} >= ${from}`,
+      to === undefined ? undefined : sql`${t.createdAt} <= ${to}`,
+    );
+  };
   return {
-    contacts(table, { search, limit, offset }) {
+    // Totals for the Customers page cards. They follow the date filter only
+    async customerSummary({ search, balance, from, to }) {
+      const dated = customerFilter({ from, to });
+      const [[totals], [matched], [all]] = await Promise.all([
+        db.select({
+          customers: sql`count(*)`, orders: sql`coalesce(sum(${perCustomer(sql`count(*)`)}), 0)`,
+          spentPaise: sql`coalesce(sum(${perCustomer(sql`sum(total_paise)`)}), 0)`,
+          duePaise: sql`coalesce(sum(${perCustomer(sql`sum(max(total_paise - paid_paise, 0))`)}), 0)`,
+        }).from(s.customers).where(dated),
+        db.select({ n: sql`count(*)` }).from(s.customers).where(customerFilter({ search, balance, from, to })),
+        db.select({ n: sql`count(*)` }).from(s.customers).where(customerFilter({})),
+      ]);
+      return { ...totals, matched: matched.n, all: all.n };
+    },
+    contacts(table, { search, limit, offset, balance, from, to }) {
+      if (table === s.customers) {
+        return db.select().from(table).where(customerFilter({ search, balance, from, to }))
+          .orderBy(desc(table.createdAt)).limit(limit).offset(offset);
+      }
       const term = `%${search}%`;
       return db.select().from(table)
         .where(mine(table, search ? or(like(table.name, term), like(table.phone, term), like(table.email, term)) : undefined))

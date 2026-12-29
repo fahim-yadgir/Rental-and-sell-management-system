@@ -135,6 +135,7 @@ export function salesService({ sales, repo, shops, user, tenant }) {
       return payment;
     },
 
+    customerSummary: (query) => sales.customerSummary(query),
     async contacts(table, query) {
       const rows = await sales.contacts(table, query);
       if (table === s.customers) {

@@ -128,3 +128,22 @@ test("the dashboard is added up on the server, one shop at a time", async () => 
   assert.equal(data.customers, 1);
   assert.equal((await call(B, "GET", `/dashboard?today=${today}`)).data.period.revenue, 0);
 });
+
+test("the customers page gets filtered pages and totals, one shop at a time", async () => {
+  const all = (await call(A, "GET", "/customers?limit=50")).data;
+  const { data } = await call(A, "GET", "/customers/summary");
+  assert.equal(data.all, all.length);
+  assert.equal(data.duePaise, all.reduce((total, c) => total + c.duePaise, 0));
+  assert.equal((await call(A, "GET", "/customers?balance=outstanding&limit=50")).data.length, all.filter((c) => c.duePaise > 0).length);
+  assert.equal((await call(A, "GET", "/customers/summary?balance=clear")).data.matched, all.filter((c) => c.duePaise === 0).length);
+  assert.equal((await call(B, "GET", "/customers/summary?search=Meena")).data.matched, 0);
+});
+
+test("the shop logo is kept in R2, one per shop", async () => {
+  env.FILES = proxy.env.FILES;
+  const logo = "data:image/png;base64,iVBORw0KGgo=";
+  assert.equal((await call(A, "PUT", "/shop/logo", { logo })).status, 200);
+  assert.equal((await call(A, "GET", "/shop/logo")).data.logo, logo);
+  assert.equal((await call(B, "GET", "/shop/logo")).data.logo, "");
+  assert.equal((await call(A, "PUT", "/shop/logo", { logo: "data:text/html;base64,PGI+" })).status, 400);
+});

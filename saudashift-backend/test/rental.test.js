@@ -143,3 +143,16 @@ test("the list with details matches each booking, one shop at a time", async () 
   }
   assert.ok((await call(B, "GET", "/rentals?include=details")).data.every((row) => !data.some((mine) => mine.id === row.id)));
 });
+
+test("the rentals page gets filtered pages and totals, one shop at a time", async () => {
+  const all = (await call(A, "GET", "/rentals?include=details&limit=50")).data;
+  const { data } = await call(A, "GET", "/rentals/summary");
+  assert.equal(data.all, all.length);
+  assert.equal(data.matched, all.length);
+  assert.equal(data.revenuePaise, all.filter((r) => r.status !== "cancelled").reduce((total, r) => total + r.totalPaise, 0));
+  for (const query of ["booking=overdue", "booking=returned", "payment=paid", "search=nothing-like-this"]) {
+    const list = (await call(A, "GET", `/rentals?limit=50&${query}`)).data;
+    assert.equal((await call(A, "GET", `/rentals/summary?${query}`)).data.matched, list.length);
+  }
+  assert.equal((await call(B, "GET", "/rentals/summary")).data.revenuePaise === data.revenuePaise && data.revenuePaise > 0, false);
+});

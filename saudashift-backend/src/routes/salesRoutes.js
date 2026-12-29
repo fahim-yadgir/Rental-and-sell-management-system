@@ -27,6 +27,9 @@ const shopUser = [requireAuth, requireRole("owner", "staff")];
 function contactRoutes(table, module, create, update) {
   const routes = new Hono();
   routes.use(...shopUser);
+  if (table === s.customers) {
+    routes.get("/summary", requirePermission(module, "view"), async (c) => ok(c, await service(c).customerSummary(query(c))));
+  }
   routes.get("/", requirePermission(module, "view"), async (c) => ok(c, await service(c).contacts(table, query(c))));
   routes.post("/", requirePermission(module, "create"), async (c) =>
     ok(c, await service(c).saveContact(table, await readBody(c, create)), 201));

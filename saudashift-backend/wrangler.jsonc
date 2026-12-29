@@ -6,6 +6,7 @@
     "APP_ENV": "development",
     "FRONTEND_ORIGIN": "http://localhost:5173"
   },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "saudashift-files" }],
   "d1_databases": [
     {
       "binding": "DB",

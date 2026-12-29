@@ -28,6 +28,18 @@ shopRoutes.get("/", async (c) => ok(c, await service(c).shop(shopId(c))));
 shopRoutes.patch("/", ownerOnly, async (c) =>
   ok(c, await service(c).updateShop(shopId(c), await readBody(c, shopSchemas.updateShop))));
 
+// The logo is kept in R2, one file per shop
+const logoKey = (c) => `logos/${shopId(c)}`;
+shopRoutes.get("/logo", async (c) => {
+  const file = await c.env.FILES.get(logoKey(c));
+  return ok(c, { logo: file ? await file.text() : "" });
+});
+shopRoutes.put("/logo", ownerOnly, async (c) => {
+  const { logo } = await readBody(c, shopSchemas.logo);
+  await c.env.FILES.put(logoKey(c), logo);
+  return ok(c, { logo });
+});
+
 export const branchRoutes = new Hono();
 branchRoutes.use(requireAuth, requireRole("owner", "staff"));
 branchRoutes.get("/", async (c) => ok(c, await service(c).listBranches({ limit: 100 })));

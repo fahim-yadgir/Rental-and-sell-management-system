@@ -31,6 +31,7 @@ rentalRoutes.use(requireAuth, requireRole("owner", "staff"));
 rentalRoutes.get("/settings", can("view"), async (c) => ok(c, await service(c).rentalSettings()));
 rentalRoutes.put("/settings", requireRole("owner"), async (c) => ok(c, await service(c).saveSettings(await readBody(c, rentalSchemas.settings))));
 rentalRoutes.get("/", can("view"), async (c) => ok(c, await service(c).list(salesSchemas.query.parse(c.req.query()))));
+rentalRoutes.get("/summary", requirePermission("rentals", "view"), async (c) => ok(c, await service(c).summary(salesSchemas.query.parse(c.req.query()))));
 rentalRoutes.get("/:id", can("view"), async (c) => ok(c, await service(c).get(c.req.param("id"))));
 rentalRoutes.post("/", can("create"), async (c) => ok(c, await service(c).create(key(c), await readBody(c, rentalSchemas.create)), 201));
 rentalRoutes.put("/:id", requireRole("owner"), async (c) =>

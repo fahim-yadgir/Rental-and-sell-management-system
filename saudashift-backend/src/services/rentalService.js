@@ -62,6 +62,7 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
 
   return {
     get,
+    summary: (query) => rentals.summary(query),
     async list({ include, ...query }) {
       const rows = await rentals.list(query);
       if (include !== "details" || !rows.length) return rows;
