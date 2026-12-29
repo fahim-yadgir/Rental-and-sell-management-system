@@ -12,6 +12,7 @@ const bill = z.strictObject({
 const some = (schema) => schema.refine((value) => Object.keys(value).length, "Send at least one field.");
 
 export const shopSchemas = {
+  logo: z.strictObject({ logo: z.string().max(90_000).regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/) }),
   updateShop: some(z.strictObject({ name, address, phone, gstin, bill }).partial()),
   createBranch: z.strictObject({ name, address: address.default(""), phone: phone.default("") }),
   updateBranch: some(z.strictObject({ name, address, phone }).partial()),
