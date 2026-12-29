@@ -1,6 +1,7 @@
 import { currency } from "../../utils/format";
 import { askConfirm } from "../../components/ui/Confirm";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { PAGE_SIZE } from "../../data/serverExpenses";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import {
@@ -109,6 +110,15 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
   );
 }
 
+// The chosen dates as YYYY-MM-DD, for the server
+const dayRange = ({ range, from, to }) => {
+  const day = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
+  const [start, end] = {
+    today: [day(), day()], week: [day(6), day()], month: [`${day().slice(0, 7)}-01`, day()], custom: [from, to],
+  }[range] ?? [];
+  return { from: start, to: end };
+};
+
 export default function Expenses() {
   const [localExpenses, setExpenses] = useStored("expenses", initialExpenses);
   const [search, setSearch] = useState("");
@@ -122,13 +132,16 @@ export default function Expenses() {
   const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [toast, setToast] = useState("");
   // Signed-in owners keep expenses on the backend
-  const server = useServerExpenses(setToast);
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [methodFilter, setMethodFilter] = useState("all");
+  const [page, setPage] = useState(0);
+  const server = useServerExpenses(setToast, { search, category: categoryFilter, method: methodFilter, page, ...dayRange(dateFilter) });
   const expenses = server.active ? server.expenses : localExpenses;
   const catalogue = useServerProducts(setToast);
   const products = catalogue.active ? catalogue.products : localProducts;
   const [importing, setImporting] = useState(false);
-  const allCategories = [...new Set([...categories, ...expenses.map((e) => e.category)])];
-  const customMethods = [...new Set(expenses.map((e) => e.method))].filter((m) => !paymentMethods.includes(m));
+  const allCategories = [...new Set([...categories, ...(server.summary?.categories ?? expenses.map((e) => e.category))])];
+  const customMethods = [...new Set(server.summary?.methods.map((m) => ({ cash: "Cash", online: "Online", upi: "UPI", card: "Card", bank: "Bank Transfer" })[m] ?? m) ?? expenses.map((e) => e.method))].filter((m) => !paymentMethods.includes(m));
 
   const setField = (field) => (event) =>
     setForm((current) => ({ ...current, [field]: event.target.value }));
@@ -138,8 +151,6 @@ export default function Expenses() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
-  const [methodFilter, setMethodFilter] = useState("all");
   const datedExpenses = expenses.filter((expense) => inDateRange(expense.date, dateFilter) && (methodFilter === "all" || expense.method === methodFilter));
 
   const filteredExpenses = useMemo(() => {
@@ -167,6 +178,16 @@ export default function Expenses() {
 
   const averageExpense =
     datedExpenses.length > 0 ? totalExpenses / datedExpenses.length : 0;
+
+  // With the backend, the list is already filtered and the totals come from SQL
+  const totals = server.active ? server.summary : null;
+  const shown = server.active ? expenses : filteredExpenses;
+  const total = totals ? totals.totalPaise / 100 : totalExpenses;
+  const records = totals ? totals.bills : datedExpenses.length;
+  const highest = totals ? totals.highestPaise / 100 : highestExpense;
+  const average = totals ? (records ? total / records : 0) : averageExpense;
+  const pages = Math.max(1, Math.ceil((totals?.matched ?? 0) / PAGE_SIZE));
+  useEffect(() => setPage(0), [search, categoryFilter, methodFilter, dateFilter]);
 
   const openCreate = () => {
     setEditingExpense(null);
@@ -314,7 +335,7 @@ export default function Expenses() {
     }
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const headers = [
       "Expense ID",
       "Title",
@@ -327,7 +348,7 @@ export default function Expenses() {
       "Product",
     ];
 
-    const rows = filteredExpenses.map((expense) => [
+    const rows = (server.active ? await server.allMatching() : filteredExpenses).map((expense) => [
       expense.id,
       expense.title,
       expense.category,
@@ -418,25 +439,25 @@ export default function Expenses() {
           icon={Wallet}
           tone="blue"
           label="Total Expenses"
-          value={currency(totalExpenses)}
+          value={currency(total)}
         />
         <SummaryCard
           icon={CalendarDays}
           tone="blue"
           label="Entries"
-          value={datedExpenses.length}
+          value={records}
         />
         <SummaryCard
           icon={TrendingDown}
           tone="green"
           label="Highest Expense"
-          value={currency(highestExpense)}
+          value={currency(highest)}
         />
         <SummaryCard
           icon={Receipt}
           tone="red"
           label="Average Expense"
-          value={currency(averageExpense)}
+          value={currency(average)}
         />
       </div>
 
@@ -454,7 +475,7 @@ export default function Expenses() {
           </div>
 
           <span className="rounded-md bg-blue-50 px-3 py-1.5 text-[11px] font-semibold text-blue-600">
-            {filteredExpenses.length} Records
+            {totals ? totals.matched : filteredExpenses.length} Records
           </span>
         </div>
 
@@ -502,7 +523,7 @@ export default function Expenses() {
             </thead>
 
             <tbody>
-              {filteredExpenses.map((expense) => (
+              {shown.map((expense) => (
                 <tr
                   key={expense.id}
                   className="hover:bg-slate-50 [&:last-child>td]:border-b-0"
@@ -565,7 +586,7 @@ export default function Expenses() {
             </tbody>
           </table>
 
-          {filteredExpenses.length === 0 && (
+          {shown.length === 0 && (
             <div className="flex flex-col items-center px-5 py-[45px] text-center text-slate-400">
               <Wallet size={36} />
               <h3 className="mt-3 mb-[5px] text-sm font-semibold text-slate-700">
@@ -579,7 +600,14 @@ export default function Expenses() {
         </div>
 
         <div className="border-t border-slate-200 p-[13px] text-[11px] text-slate-500 min-[701px]:px-5 min-[701px]:py-3.5">
-          Showing {filteredExpenses.length} of {expenses.length} expenses
+          Showing {shown.length} of {totals ? totals.matched : expenses.length} expenses
+          {server.active && pages > 1 && (
+            <span className="ml-3 inline-flex items-center gap-2">
+              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+              <span>Page {page + 1} of {pages}</span>
+              <button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
+            </span>
+          )}
         </div>
       </section>
 
@@ -744,11 +772,11 @@ export default function Expenses() {
                     ["Product", products.find((p) => p.id === selectedExpense.productId)?.name ?? "Deleted product"],
                     [
                       "All expenses on this product",
-                      currency(
-                        expenses
+                      currency(totals
+                        ? (totals.products[selectedExpense.productId] ?? 0) / 100
+                        : expenses
                           .filter((e) => e.productId === selectedExpense.productId)
-                          .reduce((sum, e) => sum + Number(e.amount), 0)
-                      ),
+                          .reduce((sum, e) => sum + Number(e.amount), 0)),
                     ],
                   ]
                 : []),

@@ -1,4 +1,5 @@
 import { platformRoutes, supportRoutes } from "./routes/platformRoutes.js";
+import { dashboardRoutes } from "./routes/dashboardRoutes.js";
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
@@ -22,6 +23,7 @@ app.use(requestId(), secureHeaders(), corsPolicy, originCheck, limitBody);
 app.route("/api/v1/health", health);
 app.route("/api/v1/auth", auth);
 app.route("/api/v1/alerts", alertRoutes);
+app.route("/api/v1/dashboard", dashboardRoutes);
 app.route("/api/v1/shop", shopRoutes);
 app.route("/api/v1/branches", branchRoutes);
 app.route("/api/v1/staff", staffRoutes);

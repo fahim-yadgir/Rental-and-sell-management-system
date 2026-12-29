@@ -172,3 +172,22 @@ test("a bill's tax does not change the shop setting", async () => {
   assert.equal(sale.totalPaise, 1_050);
   assert.deepEqual((await call(A, "GET", "/sales/tax-settings")).data, before);
 });
+test("the purchases page gets filtered pages and totals, one shop at a time", async () => {
+  const all = (await call(A, "GET", "/purchases?limit=50")).data;
+  const { data } = await call(A, "GET", "/purchases/summary");
+  assert.equal(data.all, all.length);
+  assert.equal(data.totalPaise, all.reduce((total, p) => total + p.totalPaise, 0));
+  assert.equal((await call(A, "GET", "/purchases?search=Ravi&limit=50")).data.length, all.filter((p) => p.supplierId === supplier).length);
+  assert.equal((await call(A, "GET", "/purchases/summary?from=2000-01-01&to=2000-01-02")).data.bills, 0);
+  assert.equal((await call(B, "GET", "/purchases/summary?search=Ravi")).data.matched, 0);
+});
+
+test("the expenses page gets filtered pages and totals, one shop at a time", async () => {
+  const made = await call(A, "POST", "/expenses", { branchId: branch, category: "Rent", amountPaise: 4_000, date: "2026-01-05", title: "Shop rent", method: "upi" });
+  assert.equal(made.status, 201);
+  const { data } = await call(A, "GET", "/expenses?search=shop&category=Rent&method=upi");
+  assert.deepEqual(data.map((e) => [e.title, e.method]), [["Shop rent", "upi"]]);
+  const totals = (await call(A, "GET", "/expenses/summary?from=2026-01-05&to=2026-01-05&method=upi")).data;
+  assert.deepEqual([totals.bills, totals.totalPaise, totals.highestPaise], [1, 4_000, 4_000]);
+  assert.equal((await call(B, "GET", "/expenses/summary")).data.all, 0);
+});

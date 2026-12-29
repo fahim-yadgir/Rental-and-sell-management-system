@@ -55,6 +55,7 @@ export function salesService({ sales, repo, shops, user, tenant }) {
         payments: payments.filter((payment) => payment.refId === row.id),
       }));
     },
+    summary: (query) => sales.summary(query),
     taxSettings,
     async saveTax(tax) {
       const shop = await shops.byId(tenant.shopId);

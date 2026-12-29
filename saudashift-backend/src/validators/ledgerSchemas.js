@@ -43,7 +43,11 @@ export const ledgerSchemas = {
     notes: manual.notes.default(""), date: date.optional(), kind: manual.kind.default("payment"),
   }),
   updatePayment: z.strictObject(manual).extend({ date }).partial().refine((v) => Object.keys(v).length, "Send at least one field."),
-  list: z.object({ ...page, ...period, include: z.enum(["details"]).optional() }),
+  list: z.object({
+    ...page, ...period, include: z.enum(["details"]).optional(),
+    category: z.string().trim().max(60).optional(), method: z.string().trim().max(40).optional(),
+    search: z.string().trim().max(100).default(""), status: z.enum(["all", "paid", "partial", "pending", "cancelled"]).default("all"),
+  }),
   payments: z.object({
     ...page, ...period, include: z.enum(["details"]).optional(), method: anyMethod.optional(), direction: z.enum(["in", "out"]).optional(),
     refType: z.enum(["sale", "rental", "purchase", "expense", "manual"]).optional(),

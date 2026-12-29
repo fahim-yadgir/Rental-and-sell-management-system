@@ -60,14 +60,13 @@ export function useServerRentals(onError, { all = false } = {}) {
     const list = [];
     let hasMore = mayView;
     for (let page = 0; page < pages && hasMore; page++) {
-      const rows = await api(`/rentals?limit=50&offset=${page * 50}`);
+      const rows = await api(`/rentals?include=details&limit=50&offset=${page * 50}`);
       list.push(...rows);
       hasMore = rows.length === 50;
     }
-    const details = await Promise.all(list.map((rental) => api(`/rentals/${rental.id}`)));
     const nameOf = (id) => [...current, ...removed].find((p) => p.id === id)?.name ?? "Product";
-    const rentals = details.map((r) => shape(r, customers.find((c) => c.id === r.customerId), nameOf));
-    const payments = details.flatMap((rental) => rental.payments
+    const rentals = list.map((r) => shape(r, customers.find((c) => c.id === r.customerId), nameOf));
+    const payments = list.flatMap((rental) => rental.payments
       .filter((p) => p.method !== "deposit") // moves no money
       .map((p) => ({
         id: p.id, reference: rental.number, amount: rupees(p.amountPaise), method: LABELS[p.method] ?? p.method,

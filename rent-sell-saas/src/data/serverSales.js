@@ -1,5 +1,5 @@
 // Sales and customers from the backend, shaped like the Sales page expects
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { loadBranches, fetchAll } from "./serverBranch";
 import { useServerProducts } from "./serverProducts";
@@ -18,7 +18,17 @@ async function send(path, method, body) {
 
 const defaultStatus = (total, paid) => (paid >= total ? "paid" : paid > 0 ? "partial" : "pending");
 
-export function useServerSales(onError, statusFor = defaultStatus) {
+export const PAGE_SIZE = 25;
+
+// Pass `view` to load one page of bills with totals. Without it, every bill is loaded.
+export function useServerSales(onError, statusFor = defaultStatus, view) {
+  const filters = view ? new URLSearchParams({
+    search: view.search.trim(), status: view.status,
+    ...(view.from && { from: view.from }), ...(view.to && { to: view.to }),
+  }).toString() : null;
+  const [summary, setSummary] = useState(null);
+  const latest = useRef(0);
+  const toSaleRef = useRef(null);
   const { active, products, reload } = useServerProducts(onError);
   const { user } = useAuth();
   const isStaff = user?.role === "staff";
@@ -32,13 +42,17 @@ export function useServerSales(onError, statusFor = defaultStatus) {
   const [data, setData] = useState({ sales: [], payments: [], customers: [] });
 
   const load = useCallback(async () => {
+    const request = ++latest.current;
+    const bills = !view ? fetchAll("/sales?include=details")
+      : api(`/sales?include=details&${filters}&limit=${PAGE_SIZE}&offset=${view.page * PAGE_SIZE}`);
+    const totals = view && mayView ? api(`/sales/summary?${filters}`) : null;
     const [details, customers, current, removed] = await Promise.all([
-      mayView ? fetchAll("/sales?include=details") : [], fetchAll("/customers").catch(() => []),
+      mayView ? bills : [], fetchAll("/customers").catch(() => []),
       mayViewProducts ? fetchAll("/products") : [], mayViewProducts ? fetchAll("/products?status=inactive") : [],
     ]);
     const nameOf = (id) => [...current, ...removed].find((p) => p.id === id)?.name ?? "Product";
 
-    const sales = details.map((sale) => {
+    const toSale = (sale) => {
       const customer = customers.find((c) => c.id === sale.customerId);
       const subtotal = rupees(sale.subtotalPaise);
       const discount = rupees(sale.discountPaise);
@@ -54,14 +68,20 @@ export function useServerSales(onError, statusFor = defaultStatus) {
           returnedQty: item.returnedQty, price: rupees(item.pricePaise),
         })),
       };
-    });
+    };
+    const sales = details.map(toSale);
+    const newSummary = await totals;
+    // A slower, older search must not replace a newer one
+    if (request !== latest.current) return;
+    toSaleRef.current = toSale;
+    setSummary(newSummary);
     const payments = details.flatMap((sale) => sale.payments.map((p) => ({
       id: p.id, reference: sale.number, amount: rupees(p.amountPaise), method: LABELS[p.method] ?? p.method,
       date: day(p.createdAt), type: p.kind === "refund" ? "Refund" : "Customer Payment",
       transactionType: "Sales", status: "Completed",
     })));
     setData({ sales, payments, customers });
-  }, [statusFor, mayView, mayViewProducts]);
+  }, [statusFor, mayView, mayViewProducts, filters, view?.page]);
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
@@ -110,5 +130,8 @@ export function useServerSales(onError, statusFor = defaultStatus) {
     items: sale.items.filter((i) => i.quantity > i.returnedQty).map((i) => ({ productId: i.productId, quantity: i.quantity - i.returnedQty })),
   }));
 
-  return { active, products, mayViewProducts, ...data, tax, create, pay, cancel };
+  // Every bill matching the filters, for CSV export
+  const allMatching = async () => (await fetchAll(`/sales?include=details&${filters}`)).map(toSaleRef.current);
+
+  return { allMatching, active, products, mayViewProducts, ...data, summary, tax, create, pay, cancel };
 }

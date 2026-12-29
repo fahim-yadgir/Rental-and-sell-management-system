@@ -7,7 +7,9 @@ import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { saleMessage, paymentMessage } from "../../data/messages";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { downloadInvoice } from "../../data/invoicePdf";
+import { PAGE_SIZE } from "../../data/serverSales";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
@@ -79,6 +81,16 @@ const formatDate = (date) =>
 const statusFor = (total, paid) =>
   paid >= total ? "paid" : paid > 0 ? "partial" : "pending";
 
+// The chosen dates as start and end times, for the server
+const timeRange = ({ range, from, to }) => {
+  const at = (date, time) => new Date(`${date}T${time}`).getTime();
+  const day = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
+  const [start, end] = {
+    today: [day(), day()], week: [day(6), day()], month: [`${day().slice(0, 7)}-01`, day()], custom: [from, to],
+  }[range] ?? [];
+  return { from: start ? at(start, "00:00:00") : undefined, to: end ? at(end, "23:59:59.999") : undefined };
+};
+
 const itemCount = (sale) =>
   sale.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 
@@ -100,7 +112,11 @@ export default function Sales() {
   const [localSales, setSales] = useStored("sales", initialSales);
   const [toast, setToast] = useState("");
   // Signed-in owners use the backend; other sessions keep browser storage
-  const server = useServerSales(setToast, statusFor);
+  const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(0);
+  const server = useServerSales(setToast, statusFor, { search, status: filter, page, ...timeRange(dateFilter) });
   // A bill needs a product list, so creating one also needs product access
   const mayCreate = maySell && server.mayViewProducts !== false;
   const sales = server.active ? server.sales : localSales;
@@ -128,10 +144,7 @@ export default function Sales() {
     unitsOn(editing, p.id);
   const [savedSettings, setSettings] = useStored("settings", defaultSettings);
   const settings = useShopSettings(savedSettings);
-  const [search, setSearch] = useState("");
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
-  const [filter, setFilter] = useState("all");
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
@@ -260,6 +273,19 @@ export default function Sales() {
         .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
   const totalDue = round2(totalBilled - liveSales.reduce((sum, sale) => sum + sale.paid, 0));
   const paidCount = datedSales.filter((sale) => sale.status === "paid").length;
+
+  // With the backend, the list is already filtered and the totals come from SQL
+  const totals = server.active ? server.summary : null;
+  const shown = server.active ? sales : filteredSales;
+  const money = (paise = 0) => paise / 100;
+  const methodKey = { Cash: "cash", Online: "online", UPI: "upi", Card: "card", "Bank Transfer": "bank" }[methodFilter];
+  const billed = totals ? money(totals.billedPaise) : totalBilled;
+  const collected = totals ? money(methodFilter === "all" ? totals.paidPaise : totals.methods[methodKey]) : totalCollected;
+  const due = totals ? money(totals.billedPaise - totals.paidPaise) : totalDue;
+  const activeCount = totals ? totals.active : liveSales.length;
+  const billCount = totals ? totals.bills : datedSales.length;
+  const pages = Math.max(1, Math.ceil((totals?.matched ?? 0) / PAGE_SIZE));
+  useEffect(() => setPage(0), [search, filter, dateFilter]);
 
   /* ---------- form items ---------- */
 
@@ -442,6 +468,7 @@ export default function Sales() {
       try {
         const number = await server.create({ ...form, customer: form.customer.trim(), paid, method: newMethod, cashPart: cashNow });
         setShowCreate(false);
+        setPage(0);
         notify(`Sale ${number} created.`);
       } catch (error) {
         notify(error.message);
@@ -559,7 +586,7 @@ export default function Sales() {
 
   /* ---------- export + print ---------- */
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const headers = [
       "Invoice ID",
       "Customer",
@@ -575,7 +602,7 @@ export default function Sales() {
       "Status",
     ];
 
-    const rows = filteredSales.map((sale) => [
+    const rows = (server.active ? await server.allMatching() : filteredSales).map((sale) => [
       sale.id,
       sale.customer,
       sale.phone,
@@ -788,28 +815,28 @@ export default function Sales() {
           icon={ShoppingCart}
           tone="blue"
           label="Total Sales"
-          value={currency(totalBilled)}
-          hint={`${liveSales.length} active invoices`}
+          value={currency(billed)}
+          hint={`${activeCount} active invoices`}
         />
         <SummaryCard
           icon={CheckCircle}
           tone="green"
           label="Amount Collected"
-          value={currency(totalCollected)}
-          hint={`${paidCount} fully paid`}
+          value={currency(collected)}
+          hint={`${totals ? totals.paidBills : paidCount} fully paid`}
         />
         <SummaryCard
           icon={AlertCircle}
           tone="red"
           label="Outstanding"
-          value={currency(totalDue)}
+          value={currency(due)}
           hint="Balance still to collect"
         />
         <SummaryCard
           icon={Receipt}
           tone="blue"
           label="Total Invoices"
-          value={datedSales.length}
+          value={billCount}
           hint="Including cancelled"
         />
       </SummaryGrid>
@@ -859,7 +886,7 @@ export default function Sales() {
             "Actions",
           ]}
         >
-          {filteredSales.map((sale) => (
+          {shown.map((sale) => (
             <tr key={sale.id} className={rowClass}>
               <td className={`${tdClass} font-bold text-blue-600`}>
                 {sale.id}
@@ -933,7 +960,7 @@ export default function Sales() {
           ))}
         </TableWrap>
 
-        {filteredSales.length === 0 && (
+        {shown.length === 0 && (
           <EmptyState
             icon={Receipt}
             title="No sales found"
@@ -942,7 +969,14 @@ export default function Sales() {
         )}
 
         <div className={footerClass}>
-          Showing {filteredSales.length} of {sales.length} sales
+          Showing {shown.length} of {totals ? totals.matched : sales.length} sales
+          {server.active && pages > 1 && (
+            <span className="ml-3 inline-flex items-center gap-2">
+              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+              <span>Page {page + 1} of {pages}</span>
+              <button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
+            </span>
+          )}
         </div>
       </section>
 
@@ -1359,6 +1393,9 @@ export default function Sales() {
               />
             )}
 
+            <button type="button" className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold" onClick={() => downloadInvoice(selectedSale, settings).catch(() => notify("Could not make the PDF."))}>
+                Download PDF
+              </button>
             <button
               className={`${btnPrimary} w-full min-[481px]:w-auto`}
               onClick={() => printInvoice(selectedSale)}

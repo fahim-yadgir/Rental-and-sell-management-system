@@ -107,3 +107,24 @@ test("staff: permissions apply and their cash waits for the owner", async () => 
   assert.ok((await call(A, "POST", `/payments/${cash.id}/verify`)).data.verifiedAt);
   assert.equal((await call(staff, "POST", `/sales/${made.id}/returns`, { items: [{ productId: product, quantity: 1 }], reason: "no" })).status, 403);
 });
+
+test("the sales page gets filtered pages and totals from the server", async () => {
+  const { data } = await call(A, "GET", "/sales/summary");
+  const bills = (await call(A, "GET", "/sales?limit=50")).data;
+  const live = bills.filter((bill) => bill.status !== "returned");
+  assert.equal(data.all, bills.length);
+  assert.equal(data.billedPaise, live.reduce((total, bill) => total + bill.totalPaise, 0));
+  assert.equal((await call(A, "GET", "/sales?search=Meena")).data.length, bills.filter((bill) => bill.customerId === customer).length);
+  assert.equal((await call(A, "GET", "/sales/summary?from=1&to=2")).data.bills, 0);
+  assert.equal((await call(B, "GET", "/sales/summary?search=Meena")).data.matched, 0);
+});
+
+test("the dashboard is added up on the server, one shop at a time", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data, status } = await call(A, "GET", `/dashboard?today=${today}`);
+  assert.equal(status, 200);
+  const bills = (await call(A, "GET", "/sales?limit=50")).data.filter((bill) => bill.status !== "returned");
+  assert.equal(data.period.sales, bills.reduce((total, bill) => total + bill.totalPaise, 0));
+  assert.equal(data.customers, 1);
+  assert.equal((await call(B, "GET", `/dashboard?today=${today}`)).data.period.revenue, 0);
+});

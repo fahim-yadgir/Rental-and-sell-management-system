@@ -58,6 +58,8 @@ export function ledgerService({ ledger, repo, user }) {
         payments: payments.filter((p) => p.refId === row.id),
       }));
     },
+    purchaseSummary: (query) => ledger.purchaseSummary(query),
+    expenseSummary: (query) => ledger.expenseSummary(query),
     expenses: (query) => ledger.expenses(query),
     payments: (query) => ledger.payments(query),
     async supplierBalance(id) {

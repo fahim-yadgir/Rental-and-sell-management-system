@@ -1,9 +1,29 @@
-import { and, getTableColumns, count, desc, eq, inArray, like, ne, or, sql } from "drizzle-orm";
+import { and, getTableColumns, count, desc, eq, gte, inArray, like, lte, ne, or, sql } from "drizzle-orm";
 import * as s from "../db/schema/index.js";
 import { onceOnly, stockChange } from "./stockStatements.js";
 
 // Sales, payments and contact look-ups of one shop
 export function salesRepository(db, { shopId, branchIds = null }) {
+  // Which bills a Sales page request is about. The number, customer name and phone are searched.
+  const billFilter = ({ search, status, from, to }) => {
+    const t = s.sales;
+    const text = `%${search}%`;
+    const byStatus = {
+      paid: and(ne(t.status, "returned"), sql`${t.paidPaise} >= ${t.totalPaise}`),
+      partial: and(ne(t.status, "returned"), sql`${t.paidPaise} > 0 and ${t.paidPaise} < ${t.totalPaise}`),
+      pending: and(ne(t.status, "returned"), sql`${t.paidPaise} = 0 and ${t.totalPaise} > 0`),
+      cancelled: eq(t.status, "returned"),
+    };
+    return and(
+      eq(t.shopId, shopId),
+      branchIds ? inArray(t.branchId, branchIds) : undefined,
+      search ? or(like(t.number, text), inArray(t.customerId, db.select({ id: s.customers.id }).from(s.customers)
+        .where(and(eq(s.customers.shopId, shopId), or(like(s.customers.name, text), like(s.customers.phone, text)))))) : undefined,
+      byStatus[status],
+      from === undefined ? undefined : gte(t.createdAt, from),
+      to === undefined ? undefined : lte(t.createdAt, to),
+    );
+  };
   const mine = (table, ...extra) => and(eq(table.shopId, shopId), ...extra);
   const inBranches = (table) => (branchIds ? inArray(table.branchId, branchIds) : undefined);
   const saleRow = (id) => mine(s.sales, eq(s.sales.id, id));
@@ -47,9 +67,33 @@ export function salesRepository(db, { shopId, branchIds = null }) {
       .where(mine(s.customerActivities, eq(s.customerActivities.customerId, customerId), inBranches(s.customerActivities)))
       .orderBy(desc(s.customerActivities.createdAt)).limit(50),
 
-    list: ({ search, limit, offset }) => db.select().from(s.sales)
-      .where(mine(s.sales, inBranches(s.sales), search ? like(s.sales.number, `%${search}%`) : undefined))
+    list: ({ limit, offset, ...filter }) => db.select().from(s.sales)
+      .where(billFilter(filter))
       .orderBy(desc(s.sales.createdAt)).limit(limit).offset(offset),
+    // Totals are added up by the database, so no bills are sent to the browser
+    async summary({ search, status, from, to }) {
+      const t = s.sales;
+      const live = sql`${t.status} != 'returned'`;
+      const dated = billFilter({ search: "", status: "all", from, to });
+      const [[totals], [matched], [all], methods] = await Promise.all([
+        db.select({
+          bills: count(),
+          active: sql`coalesce(sum(${live}), 0)`,
+          paidBills: sql`coalesce(sum(${live} and ${t.paidPaise} >= ${t.totalPaise}), 0)`,
+          billedPaise: sql`coalesce(sum(case when ${live} then ${t.totalPaise} end), 0)`,
+          paidPaise: sql`coalesce(sum(case when ${live} then ${t.paidPaise} end), 0)`,
+        }).from(t).where(dated),
+        db.select({ n: count() }).from(t).where(billFilter({ search, status, from, to })),
+        db.select({ n: count() }).from(t).where(billFilter({ search: "", status: "all" })),
+        db.select({ method: s.payments.method, paise: sql`sum(${s.payments.amountPaise})` }).from(s.payments)
+          .where(and(
+            eq(s.payments.shopId, shopId), eq(s.payments.refType, "sale"), ne(s.payments.kind, "refund"),
+            inArray(s.payments.refId, db.select({ id: t.id }).from(t).where(and(dated, live))),
+          ))
+          .groupBy(s.payments.method),
+      ]);
+      return { ...totals, matched: matched.n, all: all.n, methods: Object.fromEntries(methods.map((m) => [m.method, m.paise])) };
+    },
     // Lines and payments for one page of bills (at most 50), in two queries
     itemsFor: (ids) => lines(inArray(s.saleItems.saleId, ids)),
     paymentsFor: (ids) => db.select().from(s.payments)

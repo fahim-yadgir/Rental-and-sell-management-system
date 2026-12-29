@@ -1,4 +1,4 @@
-import { and, count, getTableColumns, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, count, getTableColumns, desc, eq, gte, inArray, isNull, like, lt, lte, or, ne, sql } from "drizzle-orm";
 import * as s from "../db/schema/index.js";
 import { onceOnly, stockChange } from "./stockStatements.js";
 
@@ -7,6 +7,42 @@ export function ledgerRepository(db, { shopId, branchIds = null }) {
   const mine = (table, ...extra) => and(eq(table.shopId, shopId), ...extra);
   const inBranches = (table) => (branchIds ? inArray(table.branchId, branchIds) : undefined);
   const payment = (values) => db.insert(s.payments).values({ shopId, ...values });
+  // Which bills a Purchases page request is about
+  const purchaseFilter = ({ search = "", status = "all", from, to }) => {
+    const t = s.purchases;
+    const text = `%${search}%`;
+    const day = sql`coalesce(nullif(${t.date}, ''), date(${t.createdAt} / 1000, 'unixepoch'))`;
+    const open = ne(t.status, "cancelled");
+    const byStatus = {
+      paid: and(open, sql`${t.paidPaise} >= ${t.totalPaise}`),
+      partial: and(open, sql`${t.paidPaise} > 0 and ${t.paidPaise} < ${t.totalPaise}`),
+      pending: and(open, sql`${t.paidPaise} = 0 and ${t.totalPaise} > 0`),
+      cancelled: eq(t.status, "cancelled"),
+    };
+    return and(
+      eq(t.shopId, shopId), inBranches(t),
+      search ? or(like(t.number, text), inArray(t.supplierId, db.select({ id: s.suppliers.id }).from(s.suppliers)
+        .where(and(eq(s.suppliers.shopId, shopId), or(like(s.suppliers.name, text), like(s.suppliers.phone, text)))))) : undefined,
+      byStatus[status],
+      from ? sql`${day} >= ${from}` : undefined,
+      to ? sql`${day} <= ${to}` : undefined,
+    );
+  };
+  // Which records an Expenses page request is about
+  const expenseFilter = ({ search = "", category, method, from, to }) => {
+    const t = s.expenses;
+    const text = `%${search}%`;
+    const shortId = `${search.replace(/^exp-/i, "")}%`; // the screen shows EXP- and the start of the id
+    return and(
+      eq(t.shopId, shopId), inBranches(t),
+      search ? or(like(t.title, text), like(t.category, text), like(t.id, shortId)) : undefined,
+      category ? eq(t.category, category) : undefined,
+      method ? inArray(t.id, db.select({ id: s.payments.refId }).from(s.payments)
+        .where(mine(s.payments, eq(s.payments.refType, "expense"), eq(s.payments.method, method)))) : undefined,
+      from ? gte(t.date, from) : undefined,
+      to ? lte(t.date, to) : undefined,
+    );
+  };
   const purchaseRow = (id) => mine(s.purchases, eq(s.purchases.id, id));
   const expensePayment = (id) => mine(s.payments, eq(s.payments.refType, "expense"), eq(s.payments.refId, id));
   const lines = (filter) => db.select({ ...getTableColumns(s.purchaseItems), productName: s.products.name }).from(s.purchaseItems)
@@ -49,7 +85,26 @@ export function ledgerRepository(db, { shopId, branchIds = null }) {
       const [row] = await db.select({ n: count() }).from(s.purchases).where(mine(s.purchases));
       return `P-${String(row.n + 1).padStart(6, "0")}`;
     },
-    purchases: ({ limit, offset }) => db.select().from(s.purchases).where(mine(s.purchases, inBranches(s.purchases)))
+    async purchaseSummary({ search, status, from, to }) {
+      const t = s.purchases;
+      const dated = purchaseFilter({ from, to });
+      const [[totals], [matched], [all], methods] = await Promise.all([
+        db.select({
+          bills: count(),
+          paidBills: sql`coalesce(sum(${t.status} != 'cancelled' and ${t.paidPaise} >= ${t.totalPaise}), 0)`,
+          totalPaise: sql`coalesce(sum(${t.totalPaise}), 0)`,
+          paidPaise: sql`coalesce(sum(${t.paidPaise}), 0)`,
+        }).from(t).where(dated),
+        db.select({ n: count() }).from(t).where(purchaseFilter({ search, status, from, to })),
+        db.select({ n: count() }).from(t).where(purchaseFilter({})),
+        db.select({ method: s.payments.method, paise: sql`sum(${s.payments.amountPaise})` }).from(s.payments)
+          .where(mine(s.payments, eq(s.payments.refType, "purchase"), eq(s.payments.direction, "out"),
+            inArray(s.payments.refId, db.select({ id: t.id }).from(t).where(dated))))
+          .groupBy(s.payments.method),
+      ]);
+      return { ...totals, matched: matched.n, all: all.n, methods: Object.fromEntries(methods.map((m) => [m.method, m.paise])) };
+    },
+    purchases: ({ limit, offset, ...filter }) => db.select().from(s.purchases).where(purchaseFilter(filter))
       .orderBy(desc(s.purchases.date), desc(s.purchases.createdAt)).limit(limit).offset(offset),
     purchaseItems: (id) => lines(eq(s.purchaseItems.purchaseId, id)),
     itemsFor: (ids) => (ids.length ? lines(inArray(s.purchaseItems.purchaseId, ids)) : []),
@@ -103,8 +158,29 @@ export function ledgerRepository(db, { shopId, branchIds = null }) {
       ...(refund ? [payment({ ...refund, branchId: purchase.branchId, refType: "purchase", refId: purchase.id })] : []),
     ]),
 
-    expenses: ({ from, to, limit, offset }) => db.select().from(s.expenses).where(mine(s.expenses, inBranches(s.expenses),
-      from ? gte(s.expenses.date, from) : undefined, to ? lte(s.expenses.date, to) : undefined))
+    async expenseSummary({ search, category, method, from, to }) {
+      const t = s.expenses;
+      const dated = expenseFilter({ method, from, to });
+      const every = expenseFilter({});
+      const [[totals], [matched], [all], categories, methods, products] = await Promise.all([
+        db.select({
+          bills: count(), totalPaise: sql`coalesce(sum(${t.amountPaise}), 0)`, highestPaise: sql`coalesce(max(${t.amountPaise}), 0)`,
+        }).from(t).where(dated),
+        db.select({ n: count() }).from(t).where(expenseFilter({ search, category, method, from, to })),
+        db.select({ n: count() }).from(t).where(every),
+        db.selectDistinct({ category: t.category }).from(t).where(every),
+        db.selectDistinct({ method: s.payments.method }).from(s.payments).where(mine(s.payments, eq(s.payments.refType, "expense"))),
+        db.select({ productId: t.productId, paise: sql`sum(${t.amountPaise})` }).from(t).where(every).groupBy(t.productId),
+      ]);
+      return {
+        ...totals, matched: matched.n, all: all.n, categories: categories.map((r) => r.category), methods: methods.map((r) => r.method),
+        products: Object.fromEntries(products.filter((r) => r.productId).map((r) => [r.productId, r.paise])),
+      };
+    },
+    expenses: ({ limit, offset, ...filter }) => db.select({
+      ...getTableColumns(s.expenses),
+      method: sql`(select method from payments where shop_id = ${shopId} and ref_type = 'expense' and ref_id = "expenses"."id" limit 1)`,
+    }).from(s.expenses).where(expenseFilter(filter))
       .orderBy(desc(s.expenses.date), desc(s.expenses.createdAt)).limit(limit).offset(offset),
     createExpense: (guard, expense, paid) => db.batch([
       onceOnly(db, shopId, guard),

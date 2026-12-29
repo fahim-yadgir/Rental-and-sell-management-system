@@ -47,6 +47,7 @@ saleRoutes.use(...shopUser);
 saleRoutes.get("/tax-settings", requirePermission("sales", "view"), async (c) => ok(c, await service(c).taxSettings()));
 saleRoutes.put("/tax-settings", requireRole("owner"), async (c) => ok(c, await service(c).saveTax(await readBody(c, salesSchemas.tax))));
 saleRoutes.get("/", requirePermission("sales", "view"), async (c) => ok(c, await service(c).list(query(c))));
+saleRoutes.get("/summary", requirePermission("sales", "view"), async (c) => ok(c, await service(c).summary(query(c))));
 saleRoutes.get("/:id", requirePermission("sales", "view"), async (c) => ok(c, await service(c).get(c.req.param("id"))));
 saleRoutes.post("/", requirePermission("sales", "create"), async (c) =>
   ok(c, await service(c).create(key(c), await readBody(c, salesSchemas.createSale)), 201));

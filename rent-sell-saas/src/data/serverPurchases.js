@@ -1,5 +1,5 @@
 // Purchases from the backend, shaped like the Purchases page expects
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { loadBranches, fetchAll } from "./serverBranch";
 import { useServerProducts } from "./serverProducts";
@@ -32,23 +32,45 @@ function shape(purchase, supplier) {
   };
 }
 
-export function useServerPurchases(onError) {
+export const PAGE_SIZE = 25;
+
+const shapePayments = (rows) => rows.flatMap((purchase) => purchase.payments.map((p) => ({
+  id: p.id, reference: purchase.number, amount: rupees(p.amountPaise), method: LABELS[p.method] ?? p.method,
+  date: day(p.createdAt), type: p.direction === "in" ? "Refund" : "Supplier Payment", status: "Completed",
+})));
+
+// Pass `view` to load one page with totals. Without it, every purchase is loaded (Reports).
+export function useServerPurchases(onError, view) {
+  const filters = !view ? "" : new URLSearchParams({
+    search: view.search.trim(), status: view.status,
+    ...(view.from && { from: view.from }), ...(view.to && { to: view.to }),
+  }).toString();
+  const latest = useRef(0);
   const { user } = useAuth();
   const active = !!user?.server && user.role === "owner";
   const catalogue = useServerProducts(onError);
   const [data, setData] = useState({ purchases: [], payments: [], suppliers: [] });
 
   const load = useCallback(async () => {
-    const [rows, suppliers] = await Promise.all([fetchAll("/purchases?include=details"), fetchAll("/suppliers")]);
+    const request = ++latest.current;
+    const [rows, suppliers, summary] = await Promise.all([
+      !view ? fetchAll("/purchases?include=details")
+        : api(`/purchases?include=details&${filters}&limit=${PAGE_SIZE}&offset=${view.page * PAGE_SIZE}`),
+      fetchAll("/suppliers"),
+      view ? api(`/purchases/summary?${filters}`) : null,
+    ]);
+    // A slower, older search must not replace a newer one
+    if (request !== latest.current) return;
     setData({
-      suppliers,
+      suppliers, summary,
       purchases: rows.map((p) => shape(p, suppliers.find((s) => s.id === p.supplierId))),
-      payments: rows.flatMap((purchase) => purchase.payments.map((p) => ({
-        id: p.id, reference: purchase.number, amount: rupees(p.amountPaise), method: LABELS[p.method] ?? p.method,
-        date: day(p.createdAt), type: p.direction === "in" ? "Refund" : "Supplier Payment", status: "Completed",
-      }))),
+      payments: shapePayments(rows),
     });
-  }, []);
+  }, [filters, view?.page]);
+
+  // Every purchase matching the filters, for CSV export
+  const allMatching = async () => (await fetchAll(`/purchases?include=details&${filters}`))
+    .map((p) => shape(p, data.suppliers.find((s) => s.id === p.supplierId)));
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
@@ -100,5 +122,5 @@ export function useServerPurchases(onError) {
     return (await catalogue.save(product)).id;
   }
 
-  return { active, products: catalogue.products, ...data, create, pay, cancel, addProduct };
+  return { allMatching,  active, products: catalogue.products, ...data, create, pay, cancel, addProduct };
 }

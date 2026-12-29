@@ -3,7 +3,7 @@ import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { purchaseMessage } from "../../data/messages";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import {
@@ -28,7 +28,7 @@ import { useStored } from "../../data/store";
 import NewProductModal from "../../components/ui/NewProductModal";
 import { initialPurchases, initialProducts, initialSuppliers, initialPayments, initialRentals } from "../../data/sampleData";
 import { useAddPayment, useAddContact, rentedUnits } from "../../data/shop";
-import { useServerPurchases } from "../../data/serverPurchases";
+import { useServerPurchases, PAGE_SIZE } from "../../data/serverPurchases";
 
 const filters = ["All", "Paid", "Partial", "Pending", "Cancelled"];
 
@@ -108,6 +108,15 @@ function SummaryCard({ icon: Icon, tone, label, value, hint }) {
 
 const paymentMethods = ["Cash", "Online", "UPI", "Card", "Bank Transfer", "Credit Card", "Debit Card", "Cheque", "Cash + Online", "Other"];
 
+// The chosen dates as YYYY-MM-DD, for the server
+const dayRange = ({ range, from, to }) => {
+  const day = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
+  const [start, end] = {
+    today: [day(), day()], week: [day(6), day()], month: [`${day().slice(0, 7)}-01`, day()], custom: [from, to],
+  }[range] ?? [];
+  return { from: start, to: end };
+};
+
 export default function Purchases() {
   const addSupplier = useAddContact("suppliers");
   const addPayment = useAddPayment();
@@ -117,13 +126,15 @@ export default function Purchases() {
   const [localSuppliers] = useStored("suppliers", initialSuppliers);
   // Signed-in owners keep purchases on the backend
   const [loadError, setLoadError] = useState("");
-  const server = useServerPurchases(setLoadError);
+  const [activeFilter, setActiveFilter] = useState("All");
+  const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [page, setPage] = useState(0);
+  const server = useServerPurchases(setLoadError, { search, status: activeFilter.toLowerCase(), page, ...dayRange(dateFilter) });
   const purchases = server.active ? server.purchases : localPurchases;
   const products = server.active ? server.products : localProducts;
   const suppliers = server.active ? server.suppliers : localSuppliers;
   const [saving, setSaving] = useState(false);
-  const [activeFilter, setActiveFilter] = useState("All");
-  const [search, setSearch] = useState("");
   const [share, setShare] = useState(null);
   const [selectedPurchase, setSelectedPurchase] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -277,7 +288,6 @@ export default function Purchases() {
     closeDetails();
   };
 
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
   const datedPurchases = purchases.filter((purchase) => inDateRange(purchase.date, dateFilter));
 
@@ -312,6 +322,17 @@ export default function Purchases() {
   const paidCount = datedPurchases.filter(
     (purchase) => purchase.status === "Paid"
   ).length;
+
+  // With the backend, the list is already filtered and the totals come from SQL
+  const totals = server.active ? server.summary : null;
+  const shown = server.active ? purchases : filteredPurchases;
+  const money100 = (paise = 0) => paise / 100;
+  const methodKey = { Cash: "cash", Online: "online", UPI: "upi", Card: "card", "Bank Transfer": "bank" }[methodFilter] ?? methodFilter;
+  const billed = totals ? money100(totals.totalPaise) : totalPurchase;
+  const paidSum = totals ? money100(methodFilter === "all" ? totals.paidPaise : totals.methods[methodKey]) : totalPaid;
+  const pending = totals ? money100(totals.totalPaise - totals.paidPaise) : totalPending;
+  const pages = Math.max(1, Math.ceil((totals?.matched ?? 0) / PAGE_SIZE));
+  useEffect(() => setPage(0), [search, activeFilter, dateFilter]);
 
   const formTotal = Math.max(
     0,
@@ -387,6 +408,7 @@ export default function Purchases() {
       setSaving(true);
       try {
         const number = await server.create({ ...purchase, method: newPurchase.method });
+        setPage(0);
         setShare(purchaseMessage({ ...purchase, id: number }));
         setShowCreateModal(false);
         setNewPurchase(emptyPurchase());
@@ -418,7 +440,7 @@ export default function Purchases() {
     setNewPurchase(emptyPurchase());
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const headers = [
       "Purchase ID",
       "Supplier",
@@ -434,7 +456,7 @@ export default function Purchases() {
       "Status",
     ];
 
-    const rows = filteredPurchases.map((purchase) => [
+    const rows = (server.active ? await server.allMatching() : filteredPurchases).map((purchase) => [
       purchase.id,
       purchase.supplier,
       purchase.phone,
@@ -511,28 +533,28 @@ export default function Purchases() {
           icon={ShoppingBag}
           tone="blue"
           label="Total Purchases"
-          value={money(totalPurchase)}
-          hint={`${datedPurchases.length} purchase records`}
+          value={money(billed)}
+          hint={`${totals ? totals.bills : datedPurchases.length} purchase records`}
         />
         <SummaryCard
           icon={IndianRupee}
           tone="green"
           label="Amount Paid"
-          value={money(totalPaid)}
-          hint={`${paidCount} fully paid purchases`}
+          value={money(paidSum)}
+          hint={`${totals ? totals.paidBills : paidCount} fully paid purchases`}
         />
         <SummaryCard
           icon={Clock}
           tone="red"
           label="Pending Payments"
-          value={money(totalPending)}
+          value={money(pending)}
           hint="Outstanding supplier balance"
         />
         <SummaryCard
           icon={FileText}
           tone="blue"
           label="Total Records"
-          value={datedPurchases.length}
+          value={totals ? totals.bills : datedPurchases.length}
           hint="Purchase transactions"
         />
       </div>
@@ -606,8 +628,8 @@ export default function Purchases() {
             </thead>
 
             <tbody>
-              {filteredPurchases.length > 0 ? (
-                filteredPurchases.map((purchase) => (
+              {shown.length > 0 ? (
+                shown.map((purchase) => (
                   <tr
                     key={purchase.id}
                     className="hover:bg-slate-50 [&:last-child>td]:border-b-0"
@@ -678,7 +700,14 @@ export default function Purchases() {
         </div>
 
         <div className="border-t border-slate-200 p-[13px] text-[11px] text-slate-500 min-[701px]:px-5 min-[701px]:py-3.5">
-          Showing {filteredPurchases.length} of {purchases.length} purchases
+          Showing {shown.length} of {totals ? totals.matched : purchases.length} purchases
+          {server.active && pages > 1 && (
+            <span className="ml-3 inline-flex items-center gap-2">
+              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+              <span>Page {page + 1} of {pages}</span>
+              <button type="button" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
+            </span>
+          )}
         </div>
       </section>
 

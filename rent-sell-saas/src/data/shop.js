@@ -93,14 +93,19 @@ export function useAddCustomerActivity() {
 }
 
 // Business details shown at the top of printed bills
-export function billHeader({ business: shop, invoice, branch: serverBranch }, escape) {
-  // The current branch's address and phone replace the business ones
+// Business details for a bill. The current branch's address and phone replace the business ones
+export function billBusiness({ business: shop, branch: serverBranch }) {
   const branch = serverBranch ?? getBranches().find((b) => b.id === activeBranch()) ?? {};
-  const business = {
+  return {
     ...shop,
     ...(branch.address && { address: branch.address, city: "", state: "", pincode: "" }),
     ...(branch.phone && { phone: branch.phone }),
   };
+}
+
+export function billHeader(settings, escape) {
+  const { invoice } = settings;
+  const business = billBusiness(settings);
   const address = [business.address, business.city, business.state, business.pincode]
     .filter(Boolean)
     .join(", ");

@@ -131,3 +131,15 @@ test("delete removes the rental; numbering continues and others cannot delete", 
   assert.equal(three.status, 201);
   assert.notEqual(three.data.number, two.number);
 });
+
+test("the list with details matches each booking, one shop at a time", async () => {
+  const { data } = await call(A, "GET", "/rentals?include=details&limit=50");
+  assert.ok(data.length);
+  for (const row of data) {
+    const one = (await call(A, "GET", `/rentals/${row.id}`)).data;
+    assert.equal(row.depositHeldPaise, one.depositHeldPaise);
+    assert.deepEqual(row.items.map((i) => i.id).sort(), one.items.map((i) => i.id).sort());
+    assert.deepEqual(row.payments.map((p) => p.id).sort(), one.payments.map((p) => p.id).sort());
+  }
+  assert.ok((await call(B, "GET", "/rentals?include=details")).data.every((row) => !data.some((mine) => mine.id === row.id)));
+});

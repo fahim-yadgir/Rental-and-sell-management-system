@@ -17,6 +17,10 @@ export function rentalRepository(db, { shopId, branchIds = null }) {
     list: ({ search, limit, offset }) => db.select().from(s.rentals)
       .where(mine(s.rentals, branchIds ? inArray(s.rentals.branchId, branchIds) : undefined, search ? like(s.rentals.number, `%${search}%`) : undefined))
       .orderBy(desc(s.rentals.createdAt)).limit(limit).offset(offset),
+    // Lines and payments for one page of bookings (at most 50), in two queries
+    itemsFor: (ids) => lines(inArray(s.rentalItems.rentalId, ids)),
+    paymentsFor: (ids) => db.select().from(s.payments)
+      .where(mine(s.payments, eq(s.payments.refType, "rental"), inArray(s.payments.refId, ids))),
     items: (rentalId) => lines(eq(s.rentalItems.rentalId, rentalId)),
     payments: (rentalId) => db.select().from(s.payments).where(mine(s.payments, eq(s.payments.refType, "rental"), eq(s.payments.refId, rentalId))),
     events: (rentalId) => db.select().from(s.rentalEvents).where(mine(s.rentalEvents, eq(s.rentalEvents.rentalId, rentalId))),

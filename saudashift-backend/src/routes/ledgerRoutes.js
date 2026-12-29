@@ -25,6 +25,7 @@ export const purchaseRoutes = new Hono();
 purchaseRoutes.use(...shopUser);
 const purchases = (action) => requirePermission("purchases", action);
 purchaseRoutes.get("/", purchases("view"), async (c) => ok(c, await service(c).purchases(query(c, "list"))));
+purchaseRoutes.get("/summary", purchases("view"), async (c) => ok(c, await service(c).purchaseSummary(query(c, "list"))));
 purchaseRoutes.get("/suppliers/:id", purchases("view"), async (c) => ok(c, await service(c).supplierBalance(c.req.param("id"))));
 purchaseRoutes.get("/:id", purchases("view"), async (c) => ok(c, await service(c).purchase(c.req.param("id"))));
 purchaseRoutes.post("/", purchases("create"), async (c) =>
@@ -40,6 +41,7 @@ export const expenseRoutes = new Hono();
 expenseRoutes.use(...shopUser);
 const expenses = (action) => requirePermission("expenses", action);
 expenseRoutes.get("/", expenses("view"), async (c) => ok(c, await service(c).expenses(query(c, "list"))));
+expenseRoutes.get("/summary", expenses("view"), async (c) => ok(c, await service(c).expenseSummary(query(c, "list"))));
 expenseRoutes.post("/", expenses("create"), async (c) =>
   ok(c, await service(c).createExpense(key(c), await body(c, "createExpense")), 201));
 expenseRoutes.patch("/:id", expenses("edit"), async (c) =>

@@ -62,7 +62,19 @@ export function rentalService({ rentals, repo, shops, user, tenant }) {
 
   return {
     get,
-    list: (query) => rentals.list(query),
+    async list({ include, ...query }) {
+      const rows = await rentals.list(query);
+      if (include !== "details" || !rows.length) return rows;
+      const ids = rows.map((row) => row.id);
+      const [items, paid] = await Promise.all([rentals.itemsFor(ids), rentals.paymentsFor(ids)]);
+      return rows.map((row) => {
+        const payments = paid.filter((payment) => payment.refId === row.id);
+        return {
+          ...row, overdue: row.status === "active" && row.dueDate < today(),
+          depositHeldPaise: held(payments), items: items.filter((item) => item.rentalId === row.id), payments,
+        };
+      });
+    },
     rentalSettings: async () => (await settings()).rental ?? { lateFeePaisePerDay: 0, graceDays: 0 },
     async saveSettings(rental) {
       await shops.update(tenant.shopId, { settings: { ...(await settings()), rental } });

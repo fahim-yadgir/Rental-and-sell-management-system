@@ -15,8 +15,8 @@ import {
 
 import { useNavigate } from "react-router-dom";
 import { useStored } from "../../data/store";
-import { useServerSales } from "../../data/serverSales";
-import { useServerRentals } from "../../data/serverRentals";
+import { useServerProducts } from "../../data/serverProducts";
+import { useServerDashboard } from "../../data/serverDashboard";
 import { initialProducts, initialCustomers, initialSales, initialRentals, initialPayments } from "../../data/sampleData";
 import { rentedUnits } from "../../data/shop";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
@@ -53,6 +53,50 @@ function periodRange(period, custom) {
   return { from: iso(from), to: iso(now) };
 }
 
+// Server figures (in paise) in the shape the cards and tables expect
+function fromServer(data, products, year, today) {
+  const money = (paise) => paise / 100;
+  const revenueData = MONTHS.map((month, i) => {
+    const of = (type) => money(data.months.find((m) => Number(m.month) === i + 1 && m.type === type)?.paise ?? 0);
+    return { month, sales: of("Sale"), rentals: of("Rental") };
+  });
+  const total = (direction, methods) => money(sum(
+    data.payments.filter((p) => p.direction === direction && methods(p.method)), (p) => p.paise));
+  const cash = (m) => m === "cash";
+  const other = (m) => m === "cheque" || m === "other";
+  const online = (m) => !cash(m) && !other(m);
+  const out = Object.fromEntries(data.out.map((row) => [row.productId, row.units]));
+  return {
+    revenueData,
+    year,
+    totalCustomers: data.customers,
+    activeRentals: data.active,
+    overdueCount: data.overdue,
+    periodSales: rupees(money(data.period.sales)),
+    periodRevenue: rupees(money(data.period.revenue)),
+    yearRevenue: rupees(sum(revenueData, (m) => m.sales + m.rentals)),
+    pendingAmount: rupees(money(data.pending.paise)),
+    pendingCount: data.pending.n,
+    cashReceived: rupees(total("in", cash)),
+    onlineReceived: rupees(total("in", online)),
+    otherReceived: total("in", other),
+    cashRefunded: total("out", cash),
+    onlineRefunded: total("out", online),
+    availableUnits: sum(products, (p) => Math.max(0, p.quantity - (out[p.id] ?? 0))),
+    transactions: data.transactions.map((t) => ({
+      id: t.id, customer: t.customer ?? "Walk-in", type: t.type, date: shortDate(t.date),
+      amount: rupees(money(t.paise)), status: payStatus(t.paid, t.paise),
+    })),
+    upcomingReturns: data.returns.map((r) => {
+      const days = Math.round((new Date(r.date) - new Date(today)) / 86400000);
+      return {
+        id: r.id, customer: r.customer ?? "Customer", product: r.product, date: shortDate(r.date),
+        time: days === 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`,
+      };
+    }),
+  };
+}
+
 function useDashboardData({ from, to }, methodFilter) {
   const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [localCustomers] = useStored("customers", initialCustomers);
@@ -61,13 +105,13 @@ function useDashboardData({ from, to }, methodFilter) {
   const [localRentals] = useStored("rentals", initialRentals);
   // Signed-in owners see their backend records, never a mix with browser data
   const [loadError, setLoadError] = useState("");
-  const shop = useServerSales(setLoadError);
-  const hire = useServerRentals(setLoadError, { all: true });
+  const shop = useServerProducts(setLoadError);
+  const server = useServerDashboard(shop.active, { from, to }, methodFilter, setLoadError);
   const products = shop.active ? shop.products : localProducts;
-  const customers = shop.active ? shop.customers : localCustomers;
-  const allSales = shop.active ? shop.sales : localSales;
-  const rentals = shop.active ? hire.rentals : localRentals;
-  const payments = shop.active ? [...shop.payments, ...hire.payments] : localPayments;
+  const customers = shop.active ? [] : localCustomers;
+  const allSales = shop.active ? [] : localSales;
+  const rentals = shop.active ? [] : localRentals;
+  const payments = shop.active ? [] : localPayments;
 
   const today = new Date().toLocaleDateString("en-CA");
   const year = today.slice(0, 4);
@@ -132,7 +176,7 @@ function useDashboardData({ from, to }, methodFilter) {
   const amountOf = (list) => sum(list, (p) => p.amount);
   const refunds = completed.filter((p) => p.type === "Refund" && byMethod(p));
 
-  return {
+  const figures = {
     loadError,
     cashReceived: rupees(amountOf(received.filter((p) => isCash(p) && (methodFilter === "all" || methodFilter === "Cash")))),
     onlineReceived: rupees(amountOf(received.filter((p) => !isCash(p) && !isOther(p)))),
@@ -160,6 +204,7 @@ function useDashboardData({ from, to }, methodFilter) {
     upcomingReturns,
     overdueCount: overdue.length,
   };
+  return shop.active && server ? { ...figures, ...fromServer(server, products, year, today) } : figures;
 }
 
 /* ---------- Tailwind class constants ---------- */

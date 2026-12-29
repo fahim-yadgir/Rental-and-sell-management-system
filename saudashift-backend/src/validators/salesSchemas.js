@@ -33,6 +33,8 @@ export const salesSchemas = {
   query: z.object({
     search: z.string().trim().max(100).default(""),
     include: z.enum(["details"]).optional(),
+    status: z.enum(["all", "paid", "partial", "pending", "cancelled"]).default("all"),
+    from: z.coerce.number().int().min(0).optional(), to: z.coerce.number().int().min(0).optional(),
     limit: z.coerce.number().int().min(1).max(50).default(20), offset: z.coerce.number().int().min(0).default(0),
   }),
 };
