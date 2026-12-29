@@ -51,6 +51,28 @@ const sections = [
   { id: "subscription", label: "Subscription", icon: CreditCard },
 ];
 
+// Makes the logo small (240px at most), so it is quick to load and cheap to store
+const shrinkImage = (source) => new Promise((resolve, reject) => {
+  const image = new Image();
+  image.onload = () => {
+    const scale = Math.min(1, 240 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const png = canvas.toDataURL("image/png");
+    if (png.length <= 90_000) return resolve(png);
+    // JPEG has no transparency, so give it a white background
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    resolve(canvas.toDataURL("image/jpeg", 0.85));
+  };
+  image.onerror = reject;
+  image.src = source;
+});
+
 export default function Settings() {
   const clearSampleData = useClearSampleData();
 
@@ -96,14 +118,14 @@ export default function Settings() {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!onServer) return;
-    Promise.all([api("/shop"), api("/sales/tax-settings"), api("/rentals/settings")])
-      .then(([{ name, address, phone, gstin, bill }, savedTax, savedRental]) => {
+    Promise.all([api("/shop"), api("/sales/tax-settings"), api("/rentals/settings"), api("/shop/logo").catch(() => ({}))])
+      .then(([{ name, address, phone, gstin, bill }, savedTax, savedRental, { logo }]) => {
         setSettings((previous) => {
           const { footer, showGst, taxLabel, ...contact } = bill ?? {};
           return {
             ...previous,
             business: {
-              ...previous.business, ...contact, name,
+              ...previous.business, ...contact, name, ...(logo && { logo }),
               ...((bill || address) && { address }), ...((bill || phone) && { phone }), ...((bill || gstin) && { gstin }),
             },
             invoice: { ...previous.invoice, ...(bill && { footer, showGst }) },
@@ -135,6 +157,7 @@ export default function Settings() {
         },
       },
     });
+    if (business.logo) await put("/shop/logo", { logo: business.logo });
     await put("/sales/tax-settings", {
       enabled: !!tax.enabled, included: !!tax.pricesIncludeTax, rateBp: Math.round(Number(tax.gstRate || 0) * 100),
     });
@@ -248,13 +271,15 @@ export default function Settings() {
                 return;
               }
               const reader = new FileReader();
-              reader.onload = () => {
-                setSettings((previous) => ({
-                  ...previous,
-                  business: { ...previous.business, logo: reader.result },
-                }));
-                showToast("Logo saved.");
-              };
+              reader.onload = () => shrinkImage(reader.result)
+                .then((logo) => {
+                  setSettings((previous) => ({
+                    ...previous,
+                    business: { ...previous.business, logo },
+                  }));
+                  showToast("Logo added. Press Save to keep it.");
+                })
+                .catch(() => showToast("Could not read that image."));
               reader.readAsDataURL(file);
             }}
           />

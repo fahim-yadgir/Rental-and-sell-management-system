@@ -41,12 +41,20 @@ export function useShopSettings(local) {
   const { user } = useAuth();
   const active = !!user?.server && user.role === "staff";
   const [remote, setRemote] = useState(null);
+  // The logo saved on the server, for a browser that does not have it yet
+  const [logo, setLogo] = useState("");
+  const needsLogo = !!user?.server && !local.business?.logo;
+
+  useEffect(() => {
+    if (needsLogo) api("/shop/logo").then((saved) => setLogo(saved.logo)).catch(() => {});
+  }, [needsLogo, user?.id]);
 
   useEffect(() => {
     if (active) fetchShop(user.id).then(setRemote).catch(() => {});
   }, [active, user?.id]);
 
-  if (!active) return local;
+  const withLogo = (settings) => (needsLogo && logo ? { ...settings, business: { ...settings.business, logo } } : settings);
+  if (!active) return withLogo(local);
   // Never show another browser's details while the server's are loading
-  return remote ? merge(local, remote) : { ...local, business: { ...defaultSettings.business, name: "" }, branch: {} };
+  return withLogo(remote ? merge(local, remote) : { ...local, business: { ...defaultSettings.business, name: "" }, branch: {} });
 }

@@ -1,7 +1,7 @@
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { contactMessage } from "../../data/messages";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
 import {
@@ -29,7 +29,7 @@ import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import { useStored } from "../../data/store";
 import { useCustomerTotals } from "../../data/shop";
-import { useServerCustomers } from "../../data/serverCustomers";
+import { useServerCustomers, PAGE_SIZE } from "../../data/serverCustomers";
 import { initialCustomers } from "../../data/sampleData";
 
 const emptyForm = {
@@ -99,15 +99,27 @@ function SummaryCard({ icon: Icon, tone, label, value }) {
   );
 }
 
+// The chosen dates as start and end times, for the server
+const timeRange = ({ range, from, to }) => {
+  const at = (date, time) => new Date(`${date}T${time}`).getTime();
+  const day = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
+  const [start, end] = {
+    today: [day(), day()], week: [day(6), day()], month: [`${day().slice(0, 7)}-01`, day()], custom: [from, to],
+  }[range] ?? [];
+  return { from: start ? at(start, "00:00:00") : undefined, to: end ? at(end, "23:59:59.999") : undefined };
+};
+
 export default function Customers() {
   const [savedCustomers, setCustomers] = useStored("customers", initialCustomers);
   const localCustomers = useCustomerTotals(savedCustomers);
   // Signed-in owners and staff use the backend
   const [loadError, setLoadError] = useState("");
-  const server = useServerCustomers(setLoadError);
-  const customers = server.active ? server.customers : localCustomers;
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [page, setPage] = useState(0);
+  const server = useServerCustomers(setLoadError, { search, balance: filter, page, hasSaved: savedCustomers.length > 0, ...timeRange(dateFilter) });
+  const customers = server.active ? server.customers : localCustomers;
 
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
@@ -125,7 +137,6 @@ export default function Customers() {
     setTimeout(() => setToast(""), 2500);
   };
 
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const datedCustomers = customers.filter((customer) => inDateRange(customer.joined, dateFilter));
 
   const filteredCustomers = useMemo(() => {
@@ -161,6 +172,12 @@ export default function Customers() {
     (sum, customer) => sum + customer.totalOrders,
     0
   );
+
+  // With the backend, the list is already filtered and the totals come from SQL
+  const totals = server.active ? server.summary : null;
+  const shown = server.active ? customers : filteredCustomers;
+  const pageCount = Math.max(1, Math.ceil((totals?.matched ?? 0) / PAGE_SIZE));
+  useEffect(() => setPage(0), [search, filter, dateFilter]);
 
   const openAddForm = () => {
     setEditingCustomer(null);
@@ -269,7 +286,7 @@ export default function Customers() {
     showToast(`Copied ${added}. Failed: ${failed.length}${failed.length ? ` (${failed[0]})` : ""}.`);
   };
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const headers = [
       "Customer ID",
       "Name",
@@ -282,7 +299,7 @@ export default function Customers() {
       "Joined Date",
     ];
 
-    const rows = filteredCustomers.map((customer) => [
+    const rows = (server.active ? await server.allMatching() : filteredCustomers).map((customer) => [
       customer.id,
       customer.name,
       customer.phone,
@@ -369,25 +386,25 @@ export default function Customers() {
           icon={Users}
           tone="blue"
           label="Total Customers"
-          value={datedCustomers.length}
+          value={totals ? totals.customers : datedCustomers.length}
         />
         <SummaryCard
           icon={ShoppingBag}
           tone="green"
           label="Total Orders"
-          value={totalOrders}
+          value={totals ? totals.orders : totalOrders}
         />
         <SummaryCard
           icon={IndianRupee}
           tone="blue"
           label="Total Customer Spending"
-          value={money(totalSpent)}
+          value={money(totals ? totals.spentPaise / 100 : totalSpent)}
         />
         <SummaryCard
           icon={IndianRupee}
           tone="red"
           label="Outstanding Payments"
-          value={money(totalOutstanding)}
+          value={money(totals ? totals.duePaise / 100 : totalOutstanding)}
         />
       </div>
 
@@ -450,7 +467,7 @@ export default function Customers() {
             </thead>
 
             <tbody>
-              {filteredCustomers.map((customer) => (
+              {shown.map((customer) => (
                 <tr
                   key={customer.id}
                   className="hover:bg-slate-50 [&:last-child>td]:border-b-0"
@@ -541,7 +558,7 @@ export default function Customers() {
             </tbody>
           </table>
 
-          {filteredCustomers.length === 0 && (
+          {shown.length === 0 && (
             <div className="flex flex-col items-center px-5 py-[45px] text-center text-slate-400">
               <Users size={35} />
               <h3 className="mt-3 mb-[5px] text-sm font-semibold text-slate-700">
@@ -555,7 +572,14 @@ export default function Customers() {
         </div>
 
         <div className="border-t border-slate-200 p-[13px] text-[11px] text-slate-500 min-[701px]:px-5 min-[701px]:py-3.5">
-          Showing {filteredCustomers.length} of {customers.length} customers
+          Showing {shown.length} of {totals ? totals.matched : customers.length} customers
+          {server.active && pageCount > 1 && (
+            <span className="ml-3 inline-flex items-center gap-2">
+              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+              <span>Page {page + 1} of {pageCount}</span>
+              <button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
+            </span>
+          )}
         </div>
       </section>
 

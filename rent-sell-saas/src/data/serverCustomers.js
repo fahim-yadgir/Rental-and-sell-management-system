@@ -1,5 +1,5 @@
 // Customers from the backend, shaped like the Customers pages expect
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { fetchAll } from "./serverBranch";
 import { useAuth } from "../context/AuthContext";
@@ -25,16 +25,35 @@ function toBody(form) {
   return { name: form.name.trim(), phone, email: String(form.email ?? "").trim(), address: String(form.address ?? "").trim() };
 }
 
-export function useServerCustomers(onError) {
+export const PAGE_SIZE = 25;
+
+// Pass `view` to load one page with totals. Without it, every customer is loaded.
+export function useServerCustomers(onError, view) {
+  const filters = !view ? "" : new URLSearchParams({
+    search: view.search.trim(), balance: view.balance,
+    ...(view.from && { from: view.from }), ...(view.to && { to: view.to }),
+  }).toString();
+  const latest = useRef(0);
+  const [page, setPageData] = useState({ rows: [], summary: null });
   const { user } = useAuth();
   const active = !!user?.server && (user.role === "owner" || user.role === "staff");
   const [customers, setCustomers] = useState([]);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
-    setCustomers((await fetchAll("/customers")).map(fromServer));
+    const request = ++latest.current;
+    // Every customer is needed only to find ones saved in this browser but not yet copied
+    const every = !view || view.hasSaved ? await fetchAll("/customers") : [];
+    const [rows, summary] = view ? await Promise.all([
+      api(`/customers?${filters}&limit=${PAGE_SIZE}&offset=${view.page * PAGE_SIZE}`),
+      api(`/customers/summary?${filters}`),
+    ]) : [every, null];
+    // A slower, older search must not replace a newer one
+    if (request !== latest.current) return;
+    setCustomers(every.map(fromServer));
+    setPageData({ rows: rows.map(fromServer), summary });
     setLoaded(true);
-  }, []);
+  }, [filters, view?.page, view?.hasSaved]);
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
@@ -67,5 +86,8 @@ export function useServerCustomers(onError) {
     await load();
   }
 
-  return { active, loaded, customers, has, save, copy, remove };
+  // Every customer matching the filters, for CSV export
+  const allMatching = async () => (await fetchAll(`/customers?${filters}`)).map(fromServer);
+
+  return { active, loaded, customers: view ? page.rows : customers, summary: page.summary, allMatching, has, save, copy, remove };
 }

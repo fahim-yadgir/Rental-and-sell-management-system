@@ -8,7 +8,7 @@ import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { saleMessage, paymentMessage } from "../../data/messages";
 import { useEffect, useMemo, useState } from "react";
-import { downloadInvoice } from "../../data/invoicePdf";
+import { downloadInvoice, shareInvoice } from "../../data/invoicePdf";
 import { PAGE_SIZE } from "../../data/serverSales";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
@@ -1393,6 +1393,10 @@ export default function Sales() {
               />
             )}
 
+            <input key={selectedSale.id} id="wa-sale" type="tel" inputMode="numeric" defaultValue={selectedSale.phone} placeholder="WhatsApp number" aria-label="WhatsApp number" className="w-36 rounded-md border border-slate-300 px-3 py-2 text-xs" />
+            <button type="button" className="rounded-md border border-green-600 px-3 py-2 text-xs font-semibold text-green-700" onClick={() => shareInvoice(selectedSale, settings, document.getElementById("wa-sale").value).then((message) => message && notify(message)).catch(() => notify("Could not make the PDF."))}>
+              Send PDF on WhatsApp
+            </button>
             <button type="button" className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold" onClick={() => downloadInvoice(selectedSale, settings).catch(() => notify("Could not make the PDF."))}>
                 Download PDF
               </button>

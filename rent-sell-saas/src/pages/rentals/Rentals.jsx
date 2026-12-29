@@ -1,4 +1,5 @@
-import { useServerRentals } from "../../data/serverRentals";
+import { downloadRentalInvoice, shareRentalInvoice } from "../../data/invoicePdf";
+import { useServerRentals, PAGE_SIZE } from "../../data/serverRentals";
 import { currency, round2, escapeHtml, localISO } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
 import { useCan } from "../../data/useCan";
@@ -8,7 +9,7 @@ import CollectedPayments from "../../components/ui/CollectedPayments";
 import { askConfirm } from "../../components/ui/Confirm";
 import SharePrompt from "../../components/ui/SharePrompt";
 import { rentalMessage, paymentMessage } from "../../data/messages";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DateFilter, { emptyDateFilter, inDateRange } from "../../components/ui/DateFilter";
 import PaymentMethodFilter from "../../components/ui/PaymentMethodFilter";
 import WhatsAppButton from "../../components/ui/WhatsAppButton";
@@ -168,6 +169,16 @@ const emptyForm = () => ({
   paid: 0,
 });
 
+// The chosen dates as start and end times, for the server
+const timeRange = ({ range, from, to }) => {
+  const at = (date, time) => new Date(`${date}T${time}`).getTime();
+  const day = (daysAgo = 0) => new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString("en-CA");
+  const [start, end] = {
+    today: [day(), day()], week: [day(6), day()], month: [`${day().slice(0, 7)}-01`, day()], custom: [from, to],
+  }[range] ?? [];
+  return { from: start ? at(start, "00:00:00") : undefined, to: end ? at(end, "23:59:59.999") : undefined };
+};
+
 export default function Rentals() {
   // One page for owner and staff: staff are limited by their permissions
   const isOwner = useAuth().user?.role !== "staff";
@@ -178,7 +189,18 @@ export default function Rentals() {
   const addPayment = useAddPayment();
   const [localRentals, setRentals] = useStored("rentals", initialRentals);
   // Signed-in owners use the backend; other sessions keep browser storage
-  const server = useServerRentals((message) => notify(message));
+  const [search, setSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
+  const [filter, setFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [dueWithin, setDueWithin] = useState("all");
+  const [customDays, setCustomDays] = useState("7");
+  const [page, setPage] = useState(0);
+  const days = dueWithin === "custom" ? customDays : dueWithin;
+  const server = useServerRentals((message) => notify(message), { view: {
+    search, booking: filter, payment: paymentFilter, page, ...timeRange(dateFilter),
+    dueBy: filter === "active" && days !== "all" && days !== "" ? new Date(Date.now() + Number(days) * 86_400_000).toLocaleDateString("en-CA") : undefined,
+  } });
   // A bill needs a product list, so creating one also needs product access
   const mayCreate = maySell && server.mayViewProducts !== false;
   const rentals = server.active ? server.rentals : localRentals;
@@ -195,14 +217,8 @@ export default function Rentals() {
   const rentable = products.filter((p) => p.type !== "Sell");
   const [savedSettings] = useStored("settings", defaultSettings);
   const settings = useShopSettings(savedSettings);
-  const [search, setSearch] = useState("");
-  const [dateFilter, setDateFilter] = useState(emptyDateFilter);
   const [methodFilter, setMethodFilter] = useState("all");
-  const [filter, setFilter] = useState("all");
-  const [paymentFilter, setPaymentFilter] = useState("all");
   // Narrows the Active list to rentals due within a number of days
-  const [dueWithin, setDueWithin] = useState("all");
-  const [customDays, setCustomDays] = useState("7");
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
@@ -296,8 +312,10 @@ export default function Rentals() {
 
   const datedList = list.filter((rental) => inDateRange(rental.date, dateFilter));
 
-  const countOf = (key) =>
-    key === "all"
+  // The tabs count every booking in the chosen dates, not only this page
+  const countOf = (key) => server.active && server.summary
+    ? server.summary[key === "all" ? "bills" : key]
+    : key === "all"
       ? datedList.length
       : datedList.filter((rental) => rental.booking.key === key).length;
 
@@ -312,6 +330,15 @@ export default function Rentals() {
   const outstanding = round2(
     datedList.reduce((sum, rental) => sum + rental.balance, 0)
   );
+
+  // With the backend, the list is already filtered and the totals come from SQL
+  const totals = server.active ? server.summary : null;
+  const shown = server.active ? list : filteredRentals;
+  const methodKey = { Cash: "cash", Online: "online", UPI: "upi", Card: "card", "Bank Transfer": "bank" }[methodFilter] ?? methodFilter;
+  const revenue = totals ? (methodFilter === "all" ? totals.revenuePaise : totals.methods[methodKey] ?? 0) / 100 : rentalRevenue;
+  const owed = totals ? totals.duePaise / 100 : outstanding;
+  const pageCount = Math.max(1, Math.ceil((totals?.matched ?? 0) / PAGE_SIZE));
+  useEffect(() => setPage(0), [search, filter, paymentFilter, dueWithin, customDays, dateFilter]);
 
   /* ---------- form items ---------- */
 
@@ -334,7 +361,7 @@ export default function Rentals() {
   // Units not booked by anyone else for the chosen dates
   const freeUnits = (product) => {
     const to = form.returnDate > form.startDate ? form.returnDate : form.startDate;
-    return Math.max(0, product.quantity - rentedUnits(rentals.filter((r) => r.id !== editingId && (!server.active || r.branchId === server.branchId)), product.id, form.startDate, to, today));
+    return Math.max(0, product.quantity - rentedUnits((server.active ? server.open ?? [] : rentals).filter((r) => r.id !== editingId && (!server.active || r.branchId === server.branchId)), product.id, form.startDate, to, today));
   };
 
   const chooseProduct = (index, productId) => {
@@ -752,7 +779,7 @@ export default function Rentals() {
 
   /* ---------- export + print ---------- */
 
-  const exportCSV = () => {
+  const exportCSV = async () => {
     const headers = [
       "Rental ID",
       "Customer",
@@ -773,7 +800,7 @@ export default function Rentals() {
       "Payment Status",
     ];
 
-    const rows = filteredRentals.map((rental) => [
+    const rows = (server.active ? (await server.allMatching()).map((r) => ({ ...r, booking: getBooking(r, today), payment: paymentFor(r.total, r.paid), balance: r.cancelled ? 0 : round2(r.total - r.paid) })) : filteredRentals).map((rental) => [
       rental.id,
       rental.customer,
       rental.phone,
@@ -1006,28 +1033,28 @@ export default function Rentals() {
           icon={CalendarDays}
           tone="green"
           label="Active Rentals"
-          value={activeCount}
+          value={totals ? totals.active : activeCount}
           hint="Currently rented out"
         />
         <SummaryCard
           icon={AlertTriangle}
           tone="red"
           label="Overdue Returns"
-          value={overdueCount}
+          value={totals ? totals.overdue : overdueCount}
           hint="Past their return date"
         />
         <SummaryCard
           icon={IndianRupee}
           tone="blue"
           label="Rental Revenue"
-          value={currency(rentalRevenue)}
+          value={currency(revenue)}
           hint="Billed, excluding deposits"
         />
         <SummaryCard
           icon={AlertCircle}
           tone="red"
           label="Outstanding"
-          value={currency(outstanding)}
+          value={currency(owed)}
           hint="Balance still to collect"
         />
       </SummaryGrid>
@@ -1117,7 +1144,7 @@ export default function Rentals() {
             "Actions",
           ]}
         >
-          {filteredRentals.map((rental) => (
+          {shown.map((rental) => (
             <tr key={rental.id} className={rowClass}>
               <td className={`${tdClass} font-bold text-blue-600`}>
                 {rental.id}
@@ -1213,7 +1240,7 @@ export default function Rentals() {
           ))}
         </TableWrap>
 
-        {filteredRentals.length === 0 && (
+        {shown.length === 0 && (
           <EmptyState
             icon={Receipt}
             title="No rentals found"
@@ -1222,7 +1249,14 @@ export default function Rentals() {
         )}
 
         <div className={footerClass}>
-          Showing {filteredRentals.length} of {list.length} rentals
+          Showing {shown.length} of {totals ? totals.matched : list.length} rentals
+          {server.active && pageCount > 1 && (
+            <span className="ml-3 inline-flex items-center gap-2">
+              <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="disabled:opacity-40">Previous</button>
+              <span>Page {page + 1} of {pageCount}</span>
+              <button type="button" disabled={page + 1 >= pageCount} onClick={() => setPage(page + 1)} className="disabled:opacity-40">Next</button>
+            </span>
+          )}
         </div>
       </section>
 
@@ -1741,6 +1775,13 @@ export default function Rentals() {
               />
             )}
 
+            <input key={selected.id} id="wa-rental" type="tel" inputMode="numeric" defaultValue={selected.phone} placeholder="WhatsApp number" aria-label="WhatsApp number" className="w-36 rounded-md border border-slate-300 px-3 py-2 text-xs" />
+            <button type="button" className="rounded-md border border-green-600 px-3 py-2 text-xs font-semibold text-green-700" onClick={() => shareRentalInvoice(selected, settings, document.getElementById("wa-rental").value).then((message) => message && notify(message)).catch(() => notify("Could not make the PDF."))}>
+              Send PDF on WhatsApp
+            </button>
+            <button type="button" className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold" onClick={() => downloadRentalInvoice(selected, settings).catch(() => notify("Could not make the PDF."))}>
+              Download PDF
+            </button>
             <button
               className={`${btnSecondary} w-full min-[481px]:w-auto`}
               onClick={() => printInvoice(selected)}

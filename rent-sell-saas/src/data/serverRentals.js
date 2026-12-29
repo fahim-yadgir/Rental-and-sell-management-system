@@ -1,5 +1,5 @@
 // Rentals from the backend, shaped like the Rentals page expects
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { loadBranches, fetchAll } from "./serverBranch";
 import { useServerProducts } from "./serverProducts";
@@ -38,7 +38,16 @@ function shape(rental, customer, nameOf) {
   };
 }
 
-export function useServerRentals(onError, { all = false } = {}) {
+export const PAGE_SIZE = 25;
+
+// Pass `view` to load one page with totals. `all` loads every booking (Reports).
+export function useServerRentals(onError, { all = false, view } = {}) {
+  const filters = !view ? "" : new URLSearchParams({
+    search: view.search.trim(), booking: view.booking, payment: view.payment, today: new Date().toLocaleDateString("en-CA"),
+    ...(view.dueBy && { dueBy: view.dueBy }), ...(view.from && { from: view.from }), ...(view.to && { to: view.to }),
+  }).toString();
+  const latest = useRef(0);
+  const toRentalRef = useRef(null);
   const { active, products, reload } = useServerProducts(onError);
   const { user } = useAuth();
   const isStaff = user?.role === "staff";
@@ -53,19 +62,27 @@ export function useServerRentals(onError, { all = false } = {}) {
   const [pages, setPages] = useState(all ? Infinity : 1);
 
   const load = useCallback(async () => {
+    const request = ++latest.current;
     const [customers, current, removed, { branchId }] = await Promise.all([
       fetchAll("/customers").catch(() => []), mayViewProducts ? fetchAll("/products") : [], mayViewProducts ? fetchAll("/products?status=inactive") : [], loadBranches(),
     ]);
-    // 50 bookings per page; "Load more" adds a page
     const list = [];
-    let hasMore = mayView;
+    let hasMore = mayView && !view;
     for (let page = 0; page < pages && hasMore; page++) {
       const rows = await api(`/rentals?include=details&limit=50&offset=${page * 50}`);
       list.push(...rows);
       hasMore = rows.length === 50;
     }
+    // One page, the totals, and every open booking (needed to know which units are free)
+    const [pageRows, summary, openRows] = view && mayView ? await Promise.all([
+      api(`/rentals?include=details&${filters}&limit=${PAGE_SIZE}&offset=${view.page * PAGE_SIZE}`),
+      api(`/rentals/summary?${filters}`),
+      fetchAll("/rentals?include=details&booking=open"),
+    ]) : [[], null, []];
+    list.push(...pageRows);
     const nameOf = (id) => [...current, ...removed].find((p) => p.id === id)?.name ?? "Product";
-    const rentals = list.map((r) => shape(r, customers.find((c) => c.id === r.customerId), nameOf));
+    const toRental = (r) => shape(r, customers.find((c) => c.id === r.customerId), nameOf);
+    const rentals = list.map(toRental);
     const payments = list.flatMap((rental) => rental.payments
       .filter((p) => p.method !== "deposit") // moves no money
       .map((p) => ({
@@ -73,12 +90,17 @@ export function useServerRentals(onError, { all = false } = {}) {
         date: day(p.createdAt), type: p.direction === "out" ? "Refund" : "Customer Payment",
         transactionType: "Rental", status: "Completed",
       })));
-    setData({ rentals, payments, customers, branchId, hasMore });
-  }, [pages, mayView, mayViewProducts]);
+    // A slower, older search must not replace a newer one
+    if (request !== latest.current) return;
+    toRentalRef.current = toRental;
+    setData({ rentals, payments, customers, branchId, hasMore, summary, open: openRows.map(toRental) });
+  }, [pages, mayView, mayViewProducts, filters, view?.page]);
 
   useEffect(() => {
     if (active) load().catch((error) => onError(error.message));
   }, [active, load]);
+  // Every booking matching the filters, for CSV export
+  const allMatching = async () => (await fetchAll(`/rentals?include=details&${filters}`)).map(toRentalRef.current);
   const loadMore = () => setPages((n) => n + 1);
 
   async function run(action) {
@@ -157,5 +179,5 @@ export function useServerRentals(onError, { all = false } = {}) {
   };
   const cancel = (rental) => run(() => send(`/rentals/${rental.serverId}/cancel`, "POST", {}));
 
-  return { active, products, mayViewProducts, ...data, tax, loadMore, update, remove, extend, create, pay, returnAll, returnSome, cancel };
+  return { allMatching,  active, products, mayViewProducts, ...data, tax, loadMore, update, remove, extend, create, pay, returnAll, returnSome, cancel };
 }
