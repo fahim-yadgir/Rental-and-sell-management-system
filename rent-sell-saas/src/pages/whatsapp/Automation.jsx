@@ -26,8 +26,12 @@ export default function Automation() {
 
   if (!allowed) return <Locked plan={plan} />;
 
-  const prefs = all[shop] ?? { master: false, on: {} };
+  const prefs = wallet.prefs ?? all[shop] ?? { master: false, on: {} };
   const save = (change, message) => {
+    if (wallet.savePrefs) {
+      wallet.savePrefs({ ...prefs, ...change }).then(() => setNotice(message)).catch((error) => setNotice(error.message));
+      return;
+    }
     setAll((previous) => ({ ...previous, [shop]: { ...prefs, ...change } }));
     setNotice(message);
   };
@@ -36,7 +40,7 @@ export default function Automation() {
     <div className={pageStack}>
       <button type="button" className={`${btnSecondary} self-start`} onClick={() => navigate(-1)}><ArrowLeft size={16} /> Back</button>
       <PageHeader title="WhatsApp Automation" subtitle="Manage automated WhatsApp notifications for your shop." />
-      <p className="text-xs text-slate-500">Preview: preferences are saved, but no messages are sent until the backend is connected.</p>
+      <p className="text-xs text-slate-500">Test mode: messages are printed in the backend terminal (Invoice Notification is not available yet). Nothing is sent to customers yet.</p>
       {wallet.low && <LowBalance />}
 
       <section className={`${card} flex flex-wrap items-center justify-between gap-3`}>
@@ -48,17 +52,7 @@ export default function Automation() {
       </section>
 
       {plan !== "Plus" && (
-        <section className={card}>
-          <h2 className="text-sm font-bold text-slate-800">Your WhatsApp Business number</h2>
-          <p className="mt-1 text-sm text-slate-600">Status: Not connected · Connected number: none</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <input aria-label="WhatsApp number" inputMode="tel" placeholder="10-digit number" value={number} onChange={(e) => setNumber(e.target.value)} className={`${formInput} max-w-xs`} />
-            <button type="button" className={btnSecondary}
-              onClick={() => setNotice(/^[6-9]\d{9}$/.test(number) ? "Meta connection is not available yet. The number was not connected." : "Enter a valid 10-digit mobile number.")}>
-              Connect
-            </button>
-          </div>
-        </section>
+        <p className={`${card} text-sm text-slate-600`}>Using your own WhatsApp Business number: coming later.</p>
       )}
 
       <section className={`${card} flex items-center gap-3`}>

@@ -156,3 +156,9 @@ test("the rentals page gets filtered pages and totals, one shop at a time", asyn
   }
   assert.equal((await call(B, "GET", "/rentals/summary")).data.revenuePaise === data.revenuePaise && data.revenuePaise > 0, false);
 });
+
+test("reminders run for due rentals without failing", async () => {
+  const { reminders } = await import("../src/jobs/reminders.js");
+  assert.equal(await reminders({ ...env, WHATSAPP_MODE: "" }), 0);
+  assert.ok((await reminders({ ...env, WHATSAPP_MODE: "test" })) >= 0);
+});

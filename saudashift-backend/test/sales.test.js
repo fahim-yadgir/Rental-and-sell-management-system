@@ -147,3 +147,44 @@ test("the shop logo is kept in R2, one per shop", async () => {
   assert.equal((await call(B, "GET", "/shop/logo")).data.logo, "");
   assert.equal((await call(A, "PUT", "/shop/logo", { logo: "data:text/html;base64,PGI+" })).status, 400);
 });
+
+test("WhatsApp test mode charges the wallet once per bill, only with consent", async () => {
+  const { whatsappRepository } = await import("../src/repositories/whatsappRepository.js");
+  const { createDb } = await import("../src/db/client.js");
+  const s = await import("../src/db/schema/index.js");
+  const repo = whatsappRepository(createDb(env.DB));
+  const db = createDb(env.DB);
+  const [shop] = await db.select().from(s.shops).limit(1);
+  const [bill] = (await db.select().from(s.sales)).filter((row) => row.shopId === shop.id && row.customerId);
+  await db.insert(s.subscriptions).values({ shopId: shop.id, planId: "plan_plus", status: "active", startsAt: 0, endsAt: Date.now() + 86_400_000 })
+    .onConflictDoNothing();
+  await repo.saveAutomation(shop.id, { master: true, on: { receipt: true } });
+  await repo.addMoney(shop.id, 1000, "reference-1");
+  const balance = async () => (await repo.wallet(shop.id)).balancePaise;
+
+  await repo.notify(shop.id, "receipt", bill.id); // no consent yet
+  assert.equal(await balance(), 1000);
+  await db.update(s.customers).set({ whatsappConsent: 1 });
+  await repo.notify(shop.id, "receipt", bill.id);
+  await repo.notify(shop.id, "receipt", bill.id);
+  assert.equal(await balance(), 967);
+  assert.equal((await call(B, "GET", "/whatsapp")).data.balancePaise, 0);
+  assert.equal((await call(A, "GET", "/whatsapp-admin")).status, 403);
+});
+
+test("a signed Razorpay webhook adds wallet money once", async () => {
+  const { sign } = await import("../src/integrations/razorpay.js");
+  const { whatsappRepository } = await import("../src/repositories/whatsappRepository.js");
+  const { createDb } = await import("../src/db/client.js");
+  const s = await import("../src/db/schema/index.js");
+  const repo = whatsappRepository(createDb(env.DB));
+  const [shop] = await createDb(env.DB).select().from(s.shops).limit(1);
+  const before = (await repo.wallet(shop.id))?.balancePaise ?? 0;
+  await repo.startRecharge(shop.id, 50_000, "order_test_1");
+  const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: "pay_1", order_id: "order_test_1" } } } });
+  const post = (signature) => app.request("/api/v1/webhooks/razorpay", { method: "POST", body, headers: { "X-Razorpay-Signature": signature } },
+    { ...env, RAZORPAY_WEBHOOK_SECRET: "secret" });
+  assert.equal((await post("wrong")).status, 401);
+  for (let i = 0; i < 2; i++) assert.equal((await post(await sign(body, "secret"))).status, 200);
+  assert.equal((await repo.wallet(shop.id)).balancePaise, before + 50_000);
+});

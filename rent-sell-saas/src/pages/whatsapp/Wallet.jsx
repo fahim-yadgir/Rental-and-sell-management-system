@@ -58,7 +58,9 @@ export default function Wallet() {
         </label>
         {!valid && <p className="mt-1 text-xs text-red-600">Enter an amount from ₹100 to ₹10,000.</p>}
         <button type="button" disabled={!valid} className={`${btnPrimary} mt-3 disabled:opacity-50`}
-          onClick={() => setNotice("Payment gateway is not connected yet. No money was taken or added.")}>
+          onClick={() => (wallet.recharge
+            ? wallet.recharge(value).catch((error) => setNotice(error.message || "Could not open the payment window."))
+            : setNotice("Sign in to the server to recharge."))}>
           Pay {valid ? money(value) : ""}
         </button>
       </section>

@@ -79,11 +79,18 @@ export function AuthProvider({ children }) {
     try {
       let data;
       if (register && !code) {
-        await api("/auth/register", { method: "POST", body: { ...register, phone, email: address, password } });
+        await api("/auth/register", { method: "POST", body: { ...register, phone, email: address } });
         return { success: true, needsCode: true };
       }
       if (register) {
-        data = await api("/auth/register/verify", { method: "POST", body: { email: address, code, password } });
+        data = await api("/auth/register/verify", { method: "POST", body: { email: address, code } });
+      } else if (role !== "super-admin") {
+        // Owners have no password, only the emailed code
+        if (!code) {
+          await api("/auth/otp/request", { method: "POST", body: { email: address } });
+          return { success: true, needsCode: true };
+        }
+        data = await api("/auth/otp/verify", { method: "POST", body: { email: address, code } });
       } else if (code) {
         data = await api("/auth/login/verify", { method: "POST", body: { email: address, code } });
       } else {
@@ -163,6 +170,19 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  // For a lost phone: ends the sessions on every device
+  const logoutAll = async () => {
+    try {
+      const { csrfToken } = await api("/auth/me");
+      await api("/auth/logout-all", { method: "POST", csrf: csrfToken });
+    } catch (error) {
+      return { success: false, message: error.message };
+    }
+    localStorage.removeItem(STORAGE_KEY);
+    setUser(null);
+    return { success: true };
+  };
+
   // Role checks
   const isSuperAdmin = user?.role === "super-admin";
   const isOwner = user?.role === "owner";
@@ -179,6 +199,7 @@ export function AuthProvider({ children }) {
     loginStaff,
     requestStaffCode,
     logout,
+    logoutAll,
     hasRole,
     isSuperAdmin,
     isOwner,

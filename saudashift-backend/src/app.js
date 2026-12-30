@@ -1,5 +1,7 @@
 import { platformRoutes, supportRoutes } from "./routes/platformRoutes.js";
 import { dashboardRoutes } from "./routes/dashboardRoutes.js";
+import { whatsappAdminRoutes, whatsappRoutes } from "./routes/whatsappRoutes.js";
+import { webhookRoutes } from "./routes/webhookRoutes.js";
 import { Hono } from "hono";
 import { requestId } from "hono/request-id";
 import { secureHeaders } from "hono/secure-headers";
@@ -24,6 +26,9 @@ app.route("/api/v1/health", health);
 app.route("/api/v1/auth", auth);
 app.route("/api/v1/alerts", alertRoutes);
 app.route("/api/v1/dashboard", dashboardRoutes);
+app.route("/api/v1/webhooks", webhookRoutes);
+app.route("/api/v1/whatsapp", whatsappRoutes);
+app.route("/api/v1/whatsapp-admin", whatsappAdminRoutes);
 app.route("/api/v1/shop", shopRoutes);
 app.route("/api/v1/branches", branchRoutes);
 app.route("/api/v1/staff", staffRoutes);

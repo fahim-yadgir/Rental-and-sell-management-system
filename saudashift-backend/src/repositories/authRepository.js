@@ -53,6 +53,7 @@ export function authRepository(db) {
         .innerJoin(s.users, eq(s.sessions.userId, s.users.id))
         .where(and(eq(s.sessions.tokenHash, tokenHash), isNull(s.sessions.revokedAt), gt(s.sessions.expiresAt, Date.now())))
     ),
+    extendSession: (id, expiresAt) => db.update(s.sessions).set({ expiresAt }).where(eq(s.sessions.id, id)),
     revokeSession: (id) => db.update(s.sessions).set({ revokedAt: Date.now() }).where(eq(s.sessions.id, id)),
     revokeAllSessions: (userId) => db.update(s.sessions).set({ revokedAt: Date.now() }).where(eq(s.sessions.userId, userId)),
 

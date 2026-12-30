@@ -37,6 +37,7 @@ const emptyForm = {
   phone: "",
   email: "",
   address: "",
+  consent: false,
 };
 
 const filterTabs = [
@@ -191,6 +192,7 @@ export default function Customers() {
       name: customer.name,
       phone: customer.phone,
       email: customer.email,
+      consent: !!customer.consent,
       address: customer.address,
     });
     setShowForm(true);
@@ -633,6 +635,11 @@ export default function Customers() {
                 className={`${formInput} h-auto resize-y py-2.5`}
               />
             </FormGroup>
+
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={!!form.consent} onChange={(event) => setForm((previous) => ({ ...previous, consent: event.target.checked }))} />
+              Customer agreed to get WhatsApp messages
+            </label>
 
             <div className="flex flex-col-reverse gap-2.5 border-t border-slate-200 pt-3 min-[481px]:flex-row min-[481px]:justify-end">
               <button

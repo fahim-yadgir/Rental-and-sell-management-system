@@ -38,15 +38,13 @@ const lastCode = () => mail.at(-1).code;
 const wrong = (code) => (code === "000000" ? "111111" : "000000");
 const resetLimits = () => db.delete(s.rateLimits);
 
-test("owner registers, verifies, uses CSRF and logs out", async () => {
+test("owner registers and signs in by code only, with CSRF and logout", async () => {
   const email = "owner@x.com";
-  const details = { email, password, name: "Owner", shopName: "Shop A", phone: "9876543210" };
+  const details = { email, name: "Owner", shopName: "Shop A", phone: "9876543210" };
   assert.equal((await call("/register", { body: details })).status, 202);
-  assert.equal((await call("/login", { body: { email, password } })).status, 401); // not verified yet
-  assert.equal((await call("/register/verify", { body: { email, code: lastCode(), password: "someone-elses-pass" } })).status, 401);
-  const done = await call("/register/verify", { body: { email, code: lastCode(), password } });
+  const done = await call("/register/verify", { body: { email, code: lastCode() } });
   assert.equal(done.status, 200);
-  assert.match(done.setCookie, /__Host-sid=.*HttpOnly.*Secure/i);
+  assert.match(done.setCookie, /__Host-sid=.*Max-Age=34560000.*HttpOnly.*Secure/i);
   const cookie = cookieOf(done);
   assert.equal((await call("/me", { cookie })).data.user.role, "owner");
   assert.equal((await call("/logout", { cookie, body: {} })).error.code, "BAD_CSRF");
@@ -54,46 +52,44 @@ test("owner registers, verifies, uses CSRF and logs out", async () => {
   assert.equal((await call("/me", { cookie })).status, 401);
 });
 
-test("passwords and codes are not stored in plain text", async () => {
-  const [user] = await db.select().from(s.users);
-  assert.ok(!user.passwordHash.includes(password));
-  for (const row of await db.select().from(s.otps)) assert.match(row.codeHash, /^[0-9a-f]{64}$/);
+const signIn = async (email) => {
+  await resetLimits();
+  await call("/otp/request", { body: { email } });
+  return call("/otp/verify", { body: { email, code: lastCode() } });
+};
+
+test("log out all devices, and using the app renews the session", async () => {
+  const first = await signIn("owner@x.com");
+  const second = await signIn("owner@x.com");
+  await db.update(s.sessions).set({ expiresAt: Date.now() + 86_400_000 });
+  assert.match((await call("/me", { cookie: cookieOf(first) })).setCookie, /Max-Age=34560000/);
+  assert.equal((await call("/logout-all", { cookie: cookieOf(first), csrf: first.data.csrfToken, body: {} })).status, 200);
+  assert.equal((await call("/me", { cookie: cookieOf(second) })).status, 401);
 });
 
-test("a code stops working after 5 wrong tries", async () => {
+test("five wrong codes lock the email; codes are not stored in plain text", async () => {
   await resetLimits();
   const email = "owner@x.com";
-  await call("/password/forgot", { body: { email } });
+  await call("/otp/request", { body: { email } });
   const code = lastCode();
-  for (let i = 0; i < 5; i++) await call("/password/reset", { body: { email, code: wrong(code), password } });
-  assert.equal((await call("/password/reset", { body: { email, code, password } })).status, 401);
+  for (const row of await db.select().from(s.otps)) assert.match(row.codeHash, /^[0-9a-f]{64}$/);
+  for (let i = 0; i < 5; i++) await call("/otp/verify", { body: { email, code: wrong(code) } });
+  assert.equal((await call("/otp/verify", { body: { email, code } })).status, 429);
 });
 
-test("password reset ends old sessions; a code works once", async () => {
-  await resetLimits();
-  const email = "owner@x.com";
-  const old = cookieOf(await call("/login", { body: { email, password } }));
-  await call("/password/forgot", { body: { email } });
-  const body = { email, code: lastCode(), password: "a-brand-new-password" };
-  assert.equal((await call("/password/reset", { body })).status, 200);
-  assert.equal((await call("/password/reset", { body })).status, 401);
-  assert.equal((await call("/me", { cookie: old })).status, 401);
-});
-
-test("super admin needs password and then code; no email reset", async () => {
+test("super admin needs password and then code, for 12 hours; owners have no password login", async () => {
   await resetLimits();
   const email = "admin@x.com";
   await db.insert(s.users).values({ email, name: "Admin", role: "super_admin", passwordHash: await hashPassword(password, env.AUTH_PEPPER) });
   const count = mail.length;
-  await call("/password/forgot", { body: { email } });
-  await call("/otp/request", { body: { email: "nobody@x.com" } });
+  await call("/otp/request", { body: { email } }); // no code-only login for the admin
   assert.equal(mail.length, count);
+  assert.equal((await call("/login", { body: { email: "owner@x.com", password } })).status, 401);
   await resetLimits();
-  const first = await call("/login", { body: { email, password } });
-  assert.equal(first.data.otpRequired, true);
-  assert.equal(first.setCookie, "");
+  assert.equal((await call("/login", { body: { email, password } })).data.otpRequired, true);
   const second = await call("/login/verify", { body: { email, code: lastCode() } });
   assert.equal(second.data.user.role, "super_admin");
+  assert.match(second.setCookie, /Max-Age=43200/);
 });
 
 test("only active staff receive codes", async () => {
@@ -120,6 +116,6 @@ test("repeated logins and code requests are limited", async () => {
 
 test("unexpected fields are rejected", async () => {
   await resetLimits();
-  const res = await call("/register", { body: { email: "z@x.com", password, name: "Zed", shopName: "Zed", phone: "9876543210", role: "super_admin" } });
+  const res = await call("/register", { body: { email: "z@x.com", name: "Zed", shopName: "Zed", phone: "9876543210", role: "super_admin" } });
   assert.equal(res.error.code, "VALIDATION_ERROR");
 });

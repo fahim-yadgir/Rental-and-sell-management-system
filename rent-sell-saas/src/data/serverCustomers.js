@@ -11,6 +11,7 @@ const fromServer = (c) => ({
   id: `CUS-${c.id.slice(0, 8).toUpperCase()}`, serverId: c.id,
   name: c.name, phone: c.phone, email: c.email, address: c.address,
   totalOrders: c.orderCount, totalSpent: c.spentPaise / 100, outstanding: c.duePaise / 100,
+  consent: !!c.whatsappConsent,
   joined: new Date(c.createdAt).toLocaleDateString("en-CA"),
 });
 
@@ -22,7 +23,7 @@ async function send(path, method, body) {
 function toBody(form) {
   const phone = digits(form.phone);
   if (!/^[6-9]\d{9}$/.test(phone)) throw new Error("Enter a 10-digit Indian mobile number.");
-  return { name: form.name.trim(), phone, email: String(form.email ?? "").trim(), address: String(form.address ?? "").trim() };
+  return { name: form.name.trim(), phone, email: String(form.email ?? "").trim(), address: String(form.address ?? "").trim(), whatsappConsent: form.consent ? 1 : 0 };
 }
 
 export const PAGE_SIZE = 25;

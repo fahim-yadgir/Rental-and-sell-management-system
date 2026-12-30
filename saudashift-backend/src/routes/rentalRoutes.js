@@ -1,3 +1,4 @@
+import { notify } from "../services/whatsappNotify.js";
 import { Hono } from "hono";
 import { createDb } from "../db/client.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
@@ -23,8 +24,12 @@ const service = (c) => {
 const key = (c) => catalogSchemas.key.parse(c.req.header("Idempotency-Key") ?? "");
 const can = (action) => requirePermission("rentals", action);
 // POST /:id/<name> with an idempotency key
-const action = (path, schema, method, ...guards) => rentalRoutes.post(`/:id/${path}`, ...guards, async (c) =>
-  ok(c, await service(c)[method](key(c), c.req.param("id"), await readBody(c, rentalSchemas[schema]))));
+const action = (path, schema, method, ...guards) => rentalRoutes.post(`/:id/${path}`, ...guards, async (c) => {
+  const result = await service(c)[method](key(c), c.req.param("id"), await readBody(c, rentalSchemas[schema]));
+  const event = { pay: "payment", cancel: "cancel", returnItems: "refund", return: "refund" }[method];
+  if (event) await notify(c, event, c.req.param("id"));
+  return ok(c, result);
+});
 
 export const rentalRoutes = new Hono();
 rentalRoutes.use(requireAuth, requireRole("owner", "staff"));
@@ -33,7 +38,12 @@ rentalRoutes.put("/settings", requireRole("owner"), async (c) => ok(c, await ser
 rentalRoutes.get("/", can("view"), async (c) => ok(c, await service(c).list(salesSchemas.query.parse(c.req.query()))));
 rentalRoutes.get("/summary", requirePermission("rentals", "view"), async (c) => ok(c, await service(c).summary(salesSchemas.query.parse(c.req.query()))));
 rentalRoutes.get("/:id", can("view"), async (c) => ok(c, await service(c).get(c.req.param("id"))));
-rentalRoutes.post("/", can("create"), async (c) => ok(c, await service(c).create(key(c), await readBody(c, rentalSchemas.create)), 201));
+rentalRoutes.post("/", can("create"), async (c) => {
+  const rental = await service(c).create(key(c), await readBody(c, rentalSchemas.create));
+  await notify(c, "booking", rental.id);
+  await notify(c, "pickup", rental.id);
+  return ok(c, rental, 201);
+});
 rentalRoutes.put("/:id", requireRole("owner"), async (c) =>
   ok(c, await service(c).update(key(c), c.req.param("id"), await readBody(c, rentalSchemas.update))));
 rentalRoutes.delete("/:id", requireRole("owner"), async (c) => ok(c, await service(c).remove(c.req.param("id"))));

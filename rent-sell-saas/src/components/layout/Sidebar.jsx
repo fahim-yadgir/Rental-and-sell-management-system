@@ -64,7 +64,7 @@ const iconMap = {
 const Sidebar = ({ user, isOpen, onClose }) => {
   const role = user?.role || "owner";
 
-  const { logout } = useAuth();
+  const { logout, logoutAll } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -199,6 +199,17 @@ const Sidebar = ({ user, isOpen, onClose }) => {
           >
             <LogOut size={19} strokeWidth={1.8} />
             <span>Log out</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!window.confirm("Sign out on every phone and computer?")) return;
+              const result = await logoutAll();
+              if (!result.success) window.alert(result.message);
+            }}
+            className="w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left text-xs text-slate-500 hover:text-red-600"
+          >
+            Log out all devices
           </button>
         </div>
 

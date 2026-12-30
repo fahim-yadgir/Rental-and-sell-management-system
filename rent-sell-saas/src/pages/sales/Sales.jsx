@@ -1,3 +1,4 @@
+import MessageTemplates from "../../components/ui/MessageTemplates";
 import { useServerSales } from "../../data/serverSales";
 import { currency, round2, escapeHtml } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
@@ -1393,6 +1394,7 @@ export default function Sales() {
               />
             )}
 
+            <MessageTemplates phoneInput="wa-sale" bill={{ name: selectedSale.customer, number: selectedSale.id, date: "", total: selectedSale.total, due: Math.max(0, selectedSale.total - selectedSale.paid), shop: settings.business.name }} />
             <input key={selectedSale.id} id="wa-sale" type="tel" inputMode="numeric" defaultValue={selectedSale.phone} placeholder="WhatsApp number" aria-label="WhatsApp number" className="w-36 rounded-md border border-slate-300 px-3 py-2 text-xs" />
             <button type="button" className="rounded-md border border-green-600 px-3 py-2 text-xs font-semibold text-green-700" onClick={() => shareInvoice(selectedSale, settings, document.getElementById("wa-sale").value).then((message) => message && notify(message)).catch(() => notify("Could not make the PDF."))}>
               Send PDF on WhatsApp

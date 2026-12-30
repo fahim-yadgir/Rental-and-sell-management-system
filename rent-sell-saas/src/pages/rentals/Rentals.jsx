@@ -1,3 +1,4 @@
+import MessageTemplates from "../../components/ui/MessageTemplates";
 import { downloadRentalInvoice, shareRentalInvoice } from "../../data/invoicePdf";
 import { useServerRentals, PAGE_SIZE } from "../../data/serverRentals";
 import { currency, round2, escapeHtml, localISO } from "../../utils/format";
@@ -1775,6 +1776,7 @@ export default function Rentals() {
               />
             )}
 
+            <MessageTemplates phoneInput="wa-rental" bill={{ name: selected.customer, number: selected.id, date: selected.returnDate, total: selected.total, due: Math.max(0, selected.total - selected.paid), shop: settings.business.name }} />
             <input key={selected.id} id="wa-rental" type="tel" inputMode="numeric" defaultValue={selected.phone} placeholder="WhatsApp number" aria-label="WhatsApp number" className="w-36 rounded-md border border-slate-300 px-3 py-2 text-xs" />
             <button type="button" className="rounded-md border border-green-600 px-3 py-2 text-xs font-semibold text-green-700" onClick={() => shareRentalInvoice(selected, settings, document.getElementById("wa-rental").value).then((message) => message && notify(message)).catch(() => notify("Could not make the PDF."))}>
               Send PDF on WhatsApp

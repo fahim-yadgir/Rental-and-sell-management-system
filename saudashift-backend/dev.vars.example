@@ -13,3 +13,5 @@ AUTH_PEPPER=
 #Let me choose whether the unused deposit is refunded or kept/adjusted instead of always marking it refunded.
 
  # Add pagination (or a "Load more" button) so I can see more than 50 rentals, and support stock for all branches instead of only the Main branch.
+# Print WhatsApp messages in the terminal (nothing is sent)
+WHATSAPP_MODE=test

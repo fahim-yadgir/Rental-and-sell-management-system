@@ -1,3 +1,4 @@
+import { notify } from "../services/whatsappNotify.js";
 import { Hono } from "hono";
 import { createDb } from "../db/client.js";
 import * as s from "../db/schema/index.js";
@@ -52,10 +53,16 @@ saleRoutes.put("/tax-settings", requireRole("owner"), async (c) => ok(c, await s
 saleRoutes.get("/", requirePermission("sales", "view"), async (c) => ok(c, await service(c).list(query(c))));
 saleRoutes.get("/summary", requirePermission("sales", "view"), async (c) => ok(c, await service(c).summary(query(c))));
 saleRoutes.get("/:id", requirePermission("sales", "view"), async (c) => ok(c, await service(c).get(c.req.param("id"))));
-saleRoutes.post("/", requirePermission("sales", "create"), async (c) =>
-  ok(c, await service(c).create(key(c), await readBody(c, salesSchemas.createSale)), 201));
-saleRoutes.post("/:id/payments", requirePermission("sales", "collectPayment"), async (c) =>
-  ok(c, await service(c).pay(key(c), c.req.param("id"), await readBody(c, salesSchemas.payment))));
+saleRoutes.post("/", requirePermission("sales", "create"), async (c) => {
+  const sale = await service(c).create(key(c), await readBody(c, salesSchemas.createSale));
+  await notify(c, "receipt", sale.id);
+  return ok(c, sale, 201);
+});
+saleRoutes.post("/:id/payments", requirePermission("sales", "collectPayment"), async (c) => {
+  const result = await service(c).pay(key(c), c.req.param("id"), await readBody(c, salesSchemas.payment));
+  await notify(c, "payment", c.req.param("id"));
+  return ok(c, result);
+});
 saleRoutes.post("/:id/returns", requireRole("owner"), async (c) =>
   ok(c, await service(c).returnItems(key(c), c.req.param("id"), await readBody(c, salesSchemas.returnItems))));
 

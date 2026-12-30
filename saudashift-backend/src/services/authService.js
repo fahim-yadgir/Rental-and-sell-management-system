@@ -3,7 +3,8 @@ import { AppError } from "../utils/http.js";
 import { sendOtpEmail } from "../integrations/brevo.js";
 import { enforceLimit } from "./limits.js";
 
-export const SESSION_SECONDS = 7 * 24 * 60 * 60;
+// Super Admin: 12 hours. Owners and staff stay signed in, up to the browser's 400-day cookie limit
+export const sessionSeconds = (role) => (role === "super_admin" ? 12 * 60 * 60 : 400 * 24 * 60 * 60);
 const badLogin = () => new AppError(401, "BAD_CREDENTIALS", "Email or password is incorrect.");
 const badCode = () => new AppError(401, "BAD_CODE", "The code is wrong or has expired.");
 
@@ -39,39 +40,37 @@ export function authService({ env, repo, background }) {
     const csrfToken = await csrfFor(token);
     await repo.createSession({
       userId: user.id, tokenHash: await sha256(token), csrfHash: await sha256(csrfToken),
-      expiresAt: Date.now() + SESSION_SECONDS * 1000,
+      expiresAt: Date.now() + sessionSeconds(user.role) * 1000,
     });
-    return { token, csrfToken, user: publicUser(user) };
+    return { token, csrfToken, user: publicUser(user), maxAge: sessionSeconds(user.role) };
   }
 
   return {
     csrfFor,
 
-    async register({ password, email, ...details }) {
+    // Owners and staff have no password: the emailed code is the login
+    async register({ email, ...details }) {
       await limitCodes(email);
-      const passwordHash = await hashPassword(password, pepper);
       const existing = await repo.userByEmail(email);
-      if (!existing) await repo.createOwner({ ...details, email, passwordHash });
-      else if (existing.status === "pending") await repo.replacePendingOwner(existing.id, { ...details, passwordHash });
+      if (!existing) await repo.createOwner({ ...details, email, passwordHash: "" });
+      else if (existing.status === "pending") await repo.replacePendingOwner(existing.id, { ...details, passwordHash: "" });
       if (!existing || existing.status === "pending") await sendCode(email, "register");
     },
 
-    // The password is asked again, so someone else's registration cannot set it
-    async verifyRegistration({ email, code, password }) {
+    async verifyRegistration({ email, code }) {
       const user = await repo.userByEmail(email);
-      const match = await verifyPassword(password, pepper, user?.passwordHash);
-      if (user?.status !== "pending" || !match) throw badCode();
+      if (user?.status !== "pending") throw badCode();
       await checkCode(email, "register", code);
       await repo.updateUser(user.id, { status: "active" });
       return startSession({ ...user, status: "active" });
     },
 
+    // Passwords are for the Super Admin only
     async login({ email, password }) {
       await enforceLimit(repo, `login:${email}`, 5, 900);
       const user = await repo.userByEmail(email);
       const match = await verifyPassword(password, pepper, user?.passwordHash);
-      if (!match || user.status !== "active" || user.role === "staff") throw badLogin();
-      if (user.role !== "super_admin") return startSession(user);
+      if (!match || user.status !== "active" || user.role !== "super_admin") throw badLogin();
       await limitCodes(email);
       await sendCode(email, "admin_login");
       return { otpRequired: true };
@@ -85,34 +84,27 @@ export function authService({ env, repo, background }) {
       return startSession(user);
     },
 
-    async requestStaffCode({ email }) {
+    async requestCode({ email }) {
       await limitCodes(email);
-      const user = await repo.userByEmail(email);
-      if (user?.role === "staff" && user.status === "active" && (await repo.staffOfUser(user.id))) {
-        await sendCode(email, "staff_login");
-      }
+      if (await codeUser(email)) await sendCode(email, "login");
     },
-    async verifyStaff({ email, code }) {
-      await checkCode(email, "staff_login", code);
-      const user = await repo.userByEmail(email);
-      if (user?.role !== "staff" || user.status !== "active" || !(await repo.staffOfUser(user.id))) throw badCode();
+    async verifyCode({ email, code }) {
+      // Lockout for owners and staff alike: 5 tries in 15 minutes
+      await enforceLimit(repo, `code-try:${email}`, 5, 900);
+      await checkCode(email, "login", code);
+      const user = await codeUser(email);
+      if (!user) throw badCode();
       return startSession(user);
     },
-
-    // Super Admin is excluded: an emailed reset would remove the second factor
-    async forgotPassword({ email }) {
-      await limitCodes(email);
-      const user = await repo.userByEmail(email);
-      if (user?.role === "owner" && user.status === "active") await sendCode(email, "reset");
-    },
-    async resetPassword({ email, code, password }) {
-      await checkCode(email, "reset", code);
-      const user = await repo.userByEmail(email);
-      if (user?.role !== "owner") throw badCode();
-      await repo.updateUser(user.id, { passwordHash: await hashPassword(password, pepper) });
-      await repo.revokeAllSessions(user.id);
-    },
   };
+
+  // Active owners, and active staff of a shop
+  async function codeUser(email) {
+    const user = await repo.userByEmail(email);
+    if (user?.status !== "active") return null;
+    if (user.role === "owner") return user;
+    return user.role === "staff" && (await repo.staffOfUser(user.id)) ? user : null;
+  }
 }
 
 export const publicUser = ({ id, name, email, role }) => ({ id, name, email, role });

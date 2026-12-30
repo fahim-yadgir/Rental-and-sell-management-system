@@ -66,7 +66,7 @@ export default function ServerShops() {
   const addShop = async (event) => {
     event.preventDefault();
     const details = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]));
-    if (await attempt(() => server.create(details), "Shop created. The owner sets a password with “Forgot password”.")) setForm(null);
+    if (await attempt(() => server.create(details), "Shop created. The owner signs in with a code sent to their email.")) setForm(null);
   };
 
   return (

@@ -63,8 +63,8 @@ export default function Login() {
 
     setError("");
 
-    if (!email.trim() || !password) {
-      setError("Please enter your email and password.");
+    if (!email.trim() || (role === "super-admin" && !password)) {
+      setError(role === "super-admin" ? "Please enter your email and password." : "Please enter your email.");
       return;
     }
 
@@ -249,7 +249,7 @@ export default function Login() {
               </div>
             </div>
 
-            {role !== "super-admin" && (
+            {creating && role === "owner" && (
               <div className="mb-[19px] flex flex-col gap-2">
                 <label htmlFor="login-phone" className="text-[11px] font-bold text-[#454545]">
                   Mobile number (used in WhatsApp messages)
@@ -293,7 +293,7 @@ export default function Login() {
                 </div>
             )}
 
-            {role !== "staff" && (
+            {role === "super-admin" && (
             <div className="mb-[19px] flex flex-col gap-2">
               <label
                 htmlFor="login-password"
@@ -345,7 +345,7 @@ export default function Login() {
               className="flex h-[46px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-md border-0 bg-brass text-xs font-bold text-white transition duration-200 enabled:hover:bg-brass-dark disabled:cursor-not-allowed disabled:opacity-65"
               disabled={loading}
             >
-              {loading ? "Please wait..." : codeStep ? "Verify code" : creating ? "Create account" : "Sign In"}
+              {loading ? "Please wait..." : codeStep ? "Verify code" : creating ? "Create account" : role === "owner" ? "Email me a code" : "Sign In"}
               {!loading && <ArrowRight size={18} />}
             </button>
             {role === "owner" && (

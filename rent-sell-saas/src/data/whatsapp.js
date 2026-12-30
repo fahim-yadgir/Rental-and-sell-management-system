@@ -1,4 +1,6 @@
 import { useStored } from "./store";
+import { useAuth } from "../context/AuthContext";
+import { useOwnerWhatsApp } from "./serverWhatsApp";
 
 export const defaultWaConfig = {
   metaFee: 0.14, serviceFee: 0.19, lowBalance: 100, plus: true, pro: true,
@@ -21,9 +23,12 @@ export const money = (n) => `₹${Number(n).toLocaleString("en-IN", { maximumFra
 
 // Replace these two stores with backend calls later. Keys are per shop.
 export function useWallet(shop) {
-  const [config] = useStored("waConfig", defaultWaConfig);
+  const [localConfig] = useStored("waConfig", defaultWaConfig);
   const [wallets] = useStored("waWallets", {});
-  const wallet = wallets[shop] ?? { balance: 0, tx: [] };
+  const { user } = useAuth();
+  const server = useOwnerWhatsApp(!!user?.server && user.role === "owner");
+  const config = server?.config ?? localConfig;
+  const wallet = user?.server ? server ?? { balance: 0, tx: [] } : wallets[shop] ?? { balance: 0, tx: [] };
   const rate = config.metaFee + config.serviceFee;
   return {
     config, rate, ...wallet,

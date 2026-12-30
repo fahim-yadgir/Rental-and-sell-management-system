@@ -1,10 +1,14 @@
-import { getCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import { createDb } from "../db/client.js";
 import { authRepository } from "../repositories/authRepository.js";
 import { safeEqual, sha256 } from "../utils/crypto.js";
 import { AppError } from "../utils/http.js";
+import { sessionSeconds } from "../services/authService.js";
 
 export const cookieName = (env) => (env.APP_ENV === "development" ? "sid" : "__Host-sid");
+
+export const cookieOptions = (env) => ({ path: "/", httpOnly: true, sameSite: "Lax", secure: env.APP_ENV !== "development" });
+export const setSessionCookie = (c, token, maxAge) => setCookie(c, cookieName(c.env), token, { ...cookieOptions(c.env), maxAge });
 
 export async function requireAuth(c, next) {
   const token = getCookie(c, cookieName(c.env));
@@ -34,6 +38,13 @@ export async function requireAuth(c, next) {
       branchIds: await repo.branchIdsOfStaff(member.shop.id, member.staff.id),
       permissions: member.staff.permissions,
     });
+  }
+
+  // Owners and staff: using the app pushes the expiry forward, at most one write a day
+  const ttl = sessionSeconds(user.role);
+  if (user.role !== "super_admin" && found.session.expiresAt < Date.now() + (ttl - 86_400) * 1000) {
+    await repo.extendSession(found.session.id, Date.now() + ttl * 1000);
+    setSessionCookie(c, token, ttl);
   }
 
   c.set("user", user);
