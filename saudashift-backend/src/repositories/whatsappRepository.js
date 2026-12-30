@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
 import * as s from "../db/schema/index.js";
 
 const DEFAULTS = { metaFee: 0.14, serviceFee: 0.19, lowBalance: 100, plus: true, pro: true, templates: {} };
@@ -50,6 +50,20 @@ export function whatsappRepository(db) {
       if (!row) return;
       await db.insert(s.whatsappWallets).values({ shopId: row.shopId, balancePaise: row.amountPaise }).onConflictDoUpdate({
         target: s.whatsappWallets.shopId, set: { balancePaise: sql`${s.whatsappWallets.balancePaise} + ${row.amountPaise}` } });
+    },
+
+    // Meta's later report: sent, delivered, read or failed. A failed message is refunded once
+    async deliveryStatus(metaMessageId, status, error) {
+      const m = s.whatsappMessages;
+      // Reports can arrive out of order, so a later state is never replaced by an earlier one
+      const earlier = { sent: ["queued"], delivered: ["queued", "sent"], read: ["queued", "sent", "delivered"], failed: ["queued", "sent"] }[status];
+      if (!earlier) return;
+      const [message] = await db.update(m).set({ status, error }).where(and(eq(m.metaMessageId, metaMessageId), inArray(m.status, earlier))).returning();
+      if (!message || status !== "failed") return;
+      await db.batch([
+        db.update(s.whatsappWallets).set({ balancePaise: sql`${s.whatsappWallets.balancePaise} + ${message.costPaise}` }).where(eq(s.whatsappWallets.shopId, message.shopId)),
+        db.insert(s.whatsappWalletTransactions).values({ shopId: message.shopId, type: "Refund", amountPaise: message.costPaise, reference: `refund:${message.id}`, status: "Completed" }),
+      ]);
     },
 
     // Active rentals due by `until` (and not older than `since`), for the daily reminders

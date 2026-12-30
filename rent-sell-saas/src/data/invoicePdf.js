@@ -1,4 +1,5 @@
 import { billBusiness } from "./shop";
+import { openWhatsApp } from "../utils/openWhatsApp";
 
 // The bill is drawn on a canvas, so the browser shapes ₹, Hindi and Marathi correctly.
 // That picture is then saved as the PDF. It is made here: no server request.
@@ -134,28 +135,13 @@ const save = (file) => {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
 
-// WhatsApp links cannot carry a file. Phones (and some computers) can share the PDF itself
-// through the share menu. Elsewhere the PDF is saved and the chat opened, to attach it by hand.
+// A WhatsApp link cannot carry a file, so the PDF is saved and the customer's chat opened.
+// Attach the saved file there with the paperclip button.
 async function share(file, phone) {
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: file.name });
-      return "";
-    } catch (error) {
-      if (error.name === "AbortError") return "";
-      if (error.name === "NotAllowedError") return "Press the WhatsApp button once more.";
-    }
-  }
   save(file);
-  const digits = String(phone ?? "").replace(/\D/g, "").slice(-10);
-  window.open(`https://wa.me/${digits.length === 10 ? `91${digits}` : ""}`, "_blank", "noopener");
+  openWhatsApp(phone);
   return "PDF downloaded. Attach it in the WhatsApp chat.";
 }
-
-const itemRows = (items, price, days) => items.flatMap((item) => [
-  [item.name, item.quantity, money(item[price]), money(item[price] * item.quantity * days)],
-  ...(item.returnedQty ? [[`Returned: ${item.returnedQty}`]] : []),
-]);
 
 const saleBill = (sale, settings) => makePdf({
   settings, title: "Invoice", number: sale.id, date: sale.date, customer: sale.customer, phone: sale.phone,

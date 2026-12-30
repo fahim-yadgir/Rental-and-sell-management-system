@@ -188,3 +188,25 @@ test("a signed Razorpay webhook adds wallet money once", async () => {
   for (let i = 0; i < 2; i++) assert.equal((await post(await sign(body, "secret"))).status, 200);
   assert.equal((await repo.wallet(shop.id)).balancePaise, before + 50_000);
 });
+
+test("a failed delivery report from Meta refunds the message once", async () => {
+  const { sign } = await import("../src/integrations/razorpay.js");
+  const { whatsappRepository } = await import("../src/repositories/whatsappRepository.js");
+  const { createDb } = await import("../src/db/client.js");
+  const s = await import("../src/db/schema/index.js");
+  const db = createDb(env.DB);
+  const repo = whatsappRepository(db);
+  const [shop] = await db.select().from(s.shops).limit(1);
+  const [branch] = await db.select().from(s.branches).limit(1);
+  const before = (await repo.wallet(shop.id)).balancePaise;
+  await db.insert(s.whatsappMessages).values({ shopId: shop.id, branchId: branch.id, event: "receipt", toPhone: "9000000000",
+    dedupeKey: "report-test", status: "sent", costPaise: 33, metaMessageId: "wamid.1" });
+  const body = JSON.stringify({ entry: [{ changes: [{ value: { statuses: [{ id: "wamid.1", status: "failed" }] } }] }] });
+  const signature = `sha256=${await sign(body, "app-secret")}`;
+  for (let i = 0; i < 2; i++) {
+    const res = await app.request("/api/v1/webhooks/whatsapp", { method: "POST", body, headers: { "X-Hub-Signature-256": signature } },
+      { ...env, META_APP_SECRET: "app-secret" });
+    assert.equal(res.status, 200);
+  }
+  assert.equal((await repo.wallet(shop.id)).balancePaise, before + 33);
+});

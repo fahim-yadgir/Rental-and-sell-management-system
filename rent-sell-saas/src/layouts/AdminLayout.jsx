@@ -6,6 +6,7 @@ import { Outlet } from "react-router-dom";
 
 import Sidebar from "../components/layout/Sidebar";
 import Topbar from "../components/layout/Topbar";
+import BottomNav from "../components/layout/BottomNav";
 import { useAuth } from "../context/AuthContext";
 
 export default function AdminLayout() {
@@ -29,13 +30,15 @@ export default function AdminLayout() {
           onMenuClick={() => setSidebarOpen((prev) => !prev)}
         />
 
-        <main className="min-w-0 flex-1 p-4 md:p-6">
+        <main className="min-w-0 flex-1 p-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:p-6">
           {(["/products", "/sales", "/rentals", "/spending", "/payments"].includes(pathname) || (pathname === "/dashboard" && user?.role === "staff")) && <ServerBranchPicker />}
           <Suspense fallback={<p className="p-4 text-sm text-slate-500">Loading…</p>}>
             <Outlet />
           </Suspense>
         </main>
       </div>
+
+      {user?.role !== "super-admin" && <BottomNav onProfile={() => setSidebarOpen(true)} />}
     </div>
   );
 }

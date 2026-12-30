@@ -15,3 +15,13 @@ AUTH_PEPPER=
  # Add pagination (or a "Load more" button) so I can see more than 50 rentals, and support stock for all branches instead of only the Main branch.
 # Print WhatsApp messages in the terminal (nothing is sent)
 WHATSAPP_MODE=test
+
+# Add these when the accounts are ready. WHATSAPP_MODE=live sends real messages
+# WHATSAPP_PHONE_ID=
+# WHATSAPP_TOKEN=
+# WHATSAPP_API_VERSION=   (copy the version shown in your Meta app, like v00.0)
+# RAZORPAY_KEY_ID=
+# RAZORPAY_KEY_SECRET=
+# RAZORPAY_WEBHOOK_SECRET=
+# WHATSAPP_VERIFY_TOKEN=   (any long secret you choose)
+# META_APP_SECRET=

@@ -1,4 +1,5 @@
-import MessageTemplates from "../../components/ui/MessageTemplates";
+import { useLocation } from "react-router-dom";
+import { billMessage } from "../../utils/billMessage";
 import { useServerSales } from "../../data/serverSales";
 import { currency, round2, escapeHtml } from "../../utils/format";
 import { useAuth } from "../../context/AuthContext";
@@ -348,6 +349,13 @@ export default function Sales() {
     setEditingId(null);
     setShowCreate(true);
   };
+
+  // The + button on phones opens the new form straight away
+  const createRequest = useLocation().state?.create;
+  const taxReady = !server.active || isOwner || !!server.tax;
+  useEffect(() => {
+    if (createRequest && taxReady) openCreate();
+  }, [createRequest, taxReady]);
 
   const openEdit = (sale) => {
     setForm({
@@ -929,6 +937,7 @@ export default function Sales() {
               </td>
               <td className={tdClass}>
                 <div className="flex items-center gap-1.5">
+                  <WhatsAppButton phone={sale.phone} {...billMessage(sale)} />
                   <button
                     className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-blue-50 px-3 text-[11px] font-semibold text-blue-600 transition duration-200 hover:bg-blue-600 hover:text-white"
                     onClick={() => {
@@ -1385,18 +1394,8 @@ export default function Sales() {
               Close
             </button>
 
-            {selectedSale.status !== "cancelled" && (
-              <WhatsAppButton
-                phone={selectedSale.phone}
-                option="invoiceSharing"
-                label="Send Bill"
-                message={`Hello ${selectedSale.customer},\nInvoice ${selectedSale.id} dated ${selectedSale.date}\nItems: ${selectedSale.items.map((item) => `${item.name} x ${item.quantity}`).join(", ")}\nTotal: ₹${selectedSale.total}\nPaid: ₹${selectedSale.paid}\nBalance: ₹${Math.max(0, Math.round((selectedSale.total - selectedSale.paid) * 100) / 100)}`}
-              />
-            )}
-
-            <MessageTemplates phoneInput="wa-sale" bill={{ name: selectedSale.customer, number: selectedSale.id, date: "", total: selectedSale.total, due: Math.max(0, selectedSale.total - selectedSale.paid), shop: settings.business.name }} />
-            <input key={selectedSale.id} id="wa-sale" type="tel" inputMode="numeric" defaultValue={selectedSale.phone} placeholder="WhatsApp number" aria-label="WhatsApp number" className="w-36 rounded-md border border-slate-300 px-3 py-2 text-xs" />
-            <button type="button" className="rounded-md border border-green-600 px-3 py-2 text-xs font-semibold text-green-700" onClick={() => shareInvoice(selectedSale, settings, document.getElementById("wa-sale").value).then((message) => message && notify(message)).catch(() => notify("Could not make the PDF."))}>
+            <WhatsAppButton phone={selectedSale.phone} label="WhatsApp" {...billMessage(selectedSale)} />
+            <button type="button" className="rounded-md border border-green-600 px-3 py-2 text-xs font-semibold text-green-700" onClick={() => shareInvoice(selectedSale, settings).then((message) => message && notify(message)).catch(() => notify("Could not make the PDF."))}>
               Send PDF on WhatsApp
             </button>
             <button type="button" className="rounded-md border border-slate-200 px-3 py-2 text-xs font-semibold" onClick={() => downloadInvoice(selectedSale, settings).catch(() => notify("Could not make the PDF."))}>
