@@ -11,7 +11,7 @@ const PAYMENT_METHODS = [
   { value: "Other", label: "Other" },
 ];
 
-export default function PaymentMethodFilter({ value = "all", onChange, extra = [] }) {
+export default function PaymentMethodFilter({ value = "all", onChange, extra = [], allLabel }) {
   const known = new Set(PAYMENT_METHODS.map((method) => method.value));
   const options = [...PAYMENT_METHODS, ...extra.filter((name) => !known.has(name)).map((name) => ({ value: name, label: name }))];
   return (
@@ -24,7 +24,7 @@ export default function PaymentMethodFilter({ value = "all", onChange, extra = [
     >
       {options.map((method) => (
         <option key={method.value} value={method.value}>
-          {method.label}
+          {(method.value === "all" && allLabel) || method.label}
         </option>
       ))}
     </select>

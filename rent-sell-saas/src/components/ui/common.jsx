@@ -63,7 +63,9 @@ export function Toast({ message }) {
   );
 }
 
-export function PageHeader({ title, subtitle, children }) {
+export function PageHeader({ title, subtitle, children, bare = false }) {
+  // bare: the page name is already in the top bar, so only the tools are shown
+  if (bare) return <div className="flex flex-wrap items-center gap-2">{children}</div>;
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -110,9 +112,9 @@ export function SummaryCard({ icon: Icon, tone = "blue", label, value, hint }) {
   );
 }
 
-export function SummaryGrid({ children }) {
+export function SummaryGrid({ children, compact = false }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
+    <div className={`grid grid-cols-2 gap-2.5 min-[1101px]:grid-cols-4 ${compact ? "compact-cards" : "min-[701px]:gap-4"}`}>
       {children}
     </div>
   );

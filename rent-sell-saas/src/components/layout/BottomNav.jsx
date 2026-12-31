@@ -38,7 +38,7 @@ export default function BottomNav({ onProfile }) {
 
       <nav className="fixed inset-x-0 bottom-0 z-[901] flex items-end border-t border-slate-200 bg-slate-100 pb-[env(safe-area-inset-bottom)]">
         <NavLink to="/dashboard" className={tab}><LayoutDashboard size={21} />Home</NavLink>
-        {can("customers") ? <NavLink to="/customers" className={tab}><Users size={21} />Customers</NavLink> : <span className="flex-1" />}
+        {can("customers") ? <NavLink to="/contacts" className={tab}><Users size={21} />Customers</NavLink> : <span className="flex-1" />}
         <span className="flex flex-1 justify-center">
           {actions.length > 0 && (
             <button type="button" aria-label="Add new" aria-expanded={open} onClick={() => setOpen(!open)} className="-mt-6 mb-2 grid size-14 cursor-pointer place-items-center rounded-full border-4 border-solid border-white bg-blue-600 text-white shadow-lg">

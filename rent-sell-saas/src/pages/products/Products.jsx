@@ -152,19 +152,14 @@ const statTones = {
 
 function StatCard({ icon: Icon, tone = "blue", label, value, hint }) {
   return (
-    <article className="relative rounded-[9px] border border-slate-200 bg-white p-3.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_5px_18px_rgba(15,23,42,0.05)] min-[601px]:p-[19px]">
-      <div
-        className={`grid size-[38px] place-items-center rounded-lg ${statTones[tone]}`}
-      >
-        <Icon size={19} />
+    <article title={hint} className="flex min-w-0 items-center gap-2.5 rounded-[9px] border border-slate-200 bg-white px-3 py-2.5">
+      <div className={`grid size-8 shrink-0 place-items-center rounded-lg ${statTones[tone]}`}>
+        <Icon size={16} />
       </div>
-      <span className="mt-3 mb-[5px] block text-[11px] text-slate-500">
-        {label}
-      </span>
-      <strong className="block text-[21px] font-[750] tracking-[-0.7px] text-slate-900 min-[601px]:text-[25px]">
-        {value}
-      </strong>
-      <small className="mt-1.5 block text-[10px] text-slate-400">{hint}</small>
+      <div className="min-w-0">
+        <span className="block truncate text-[11px] text-slate-500">{label}</span>
+        <strong className="block text-lg leading-tight font-bold text-slate-900">{value}</strong>
+      </div>
     </article>
   );
 }
@@ -420,20 +415,45 @@ export default function Products() {
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 text-slate-800 min-[601px]:gap-[22px]">
+    <div className="flex min-w-0 flex-col gap-3 text-slate-800">
       {/* HEADING */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <span className={eyebrow}>INVENTORY MANAGEMENT</span>
-          <h1 className="mt-1.5 text-[25px] font-bold text-slate-800">
-            Products & Inventory
-          </h1>
-          <p className="mt-1.5 text-[13px] text-slate-500">
-            Manage your products, stock levels, categories and pricing.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {isStaff && (
+          <div>
+            <span className={eyebrow}>INVENTORY MANAGEMENT</span>
+            <h1 className="mt-1.5 text-[25px] font-bold text-slate-800">
+              Products & Inventory
+            </h1>
+            <p className="mt-1.5 text-[13px] text-slate-500">
+              Manage your products, stock levels, categories and pricing.
+            </p>
+          </div>
+        )}
 
-        <div className="flex items-center gap-2.5">
+          <div className="flex min-w-[220px] flex-1 items-center gap-2">
+            <div className="flex h-[37px] w-full flex-1 items-center gap-2 rounded-[7px] border border-slate-200 bg-slate-50 px-[11px] text-slate-400">
+              <Search size={16} />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search products..."
+                className="w-full min-w-0 border-0 bg-transparent text-[13px] text-slate-800 outline-0 placeholder:text-slate-400"
+              />
+            </div>
+
+            <button
+              className={`grid size-[37px] shrink-0 cursor-pointer place-items-center rounded-[7px] border ${
+                showFilters
+                  ? "border-blue-200 bg-blue-50 text-blue-600"
+                  : "border-slate-200 bg-white text-slate-500 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
+              }`}
+              onClick={() => setShowFilters(!showFilters)}
+              title="Filters"
+            >
+              <Filter size={17} />
+            </button>
+          </div>
+        <div className="ml-auto flex items-center gap-2.5">
           {!isStaff && (<>
           <button
             className={btnSecondary}
@@ -450,8 +470,51 @@ export default function Products() {
         </div>
       </div>
 
+        {showFilters && (
+          <div className="flex flex-col items-stretch gap-[13px] rounded-[9px] border border-slate-200 bg-slate-50 p-[13px] min-[601px]:flex-row min-[601px]:items-end min-[601px]:px-[18px] min-[601px]:py-3.5">
+            <label className="flex flex-col gap-1.5 text-[11px] font-semibold text-slate-600">
+              Category
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className={filterSelect}
+              >
+                <option value="All">All categories</option>
+                {categories.map((category) => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-[11px] font-semibold text-slate-600">
+              Sort by
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className={filterSelect}
+              >
+                <option value="name">Product name</option>
+                <option value="quantity">Stock quantity</option>
+                <option value="price">Selling price</option>
+              </select>
+            </label>
+
+            <button
+              className="h-9 cursor-pointer border-0 bg-transparent px-[11px] text-[11px] font-semibold text-blue-600"
+              onClick={() => {
+                setCategoryFilter("All");
+                setSortBy("name");
+                setFilter("All");
+                setSearch("");
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+
       {/* STATISTICS */}
-      <section className="grid grid-cols-2 gap-2.5 min-[601px]:gap-4 min-[1101px]:grid-cols-4">
+      <section className="grid grid-cols-2 gap-2.5 min-[601px]:gap-3 min-[1101px]:grid-cols-4">
         <StatCard
           icon={Package}
           label="Total products"
@@ -499,73 +562,8 @@ export default function Products() {
             ))}
           </div>
 
-          <div className="flex w-full items-center gap-2 min-[851px]:w-auto">
-            <div className="flex h-[37px] w-full flex-1 items-center gap-2 rounded-[7px] border border-slate-200 bg-slate-50 px-[11px] text-slate-400 min-[851px]:w-[225px] min-[851px]:flex-none">
-              <Search size={16} />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search products..."
-                className="w-full min-w-0 border-0 bg-transparent text-[11px] text-slate-800 outline-0 placeholder:text-slate-400"
-              />
-            </div>
-
-            <button
-              className={`grid size-[37px] shrink-0 cursor-pointer place-items-center rounded-[7px] border ${
-                showFilters
-                  ? "border-blue-200 bg-blue-50 text-blue-600"
-                  : "border-slate-200 bg-white text-slate-500 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
-              }`}
-              onClick={() => setShowFilters(!showFilters)}
-              title="Filters"
-            >
-              <Filter size={17} />
-            </button>
-          </div>
         </div>
 
-        {showFilters && (
-          <div className="flex flex-col items-stretch gap-[13px] border-b border-slate-200 bg-slate-50 p-[13px] min-[601px]:flex-row min-[601px]:items-end min-[601px]:px-[18px] min-[601px]:py-3.5">
-            <label className="flex flex-col gap-1.5 text-[11px] font-semibold text-slate-600">
-              Category
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className={filterSelect}
-              >
-                <option value="All">All categories</option>
-                {categories.map((category) => (
-                  <option key={category} value={category}>{category}</option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex flex-col gap-1.5 text-[11px] font-semibold text-slate-600">
-              Sort by
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className={filterSelect}
-              >
-                <option value="name">Product name</option>
-                <option value="quantity">Stock quantity</option>
-                <option value="price">Selling price</option>
-              </select>
-            </label>
-
-            <button
-              className="h-9 cursor-pointer border-0 bg-transparent px-[11px] text-[11px] font-semibold text-blue-600"
-              onClick={() => {
-                setCategoryFilter("All");
-                setSortBy("name");
-                setFilter("All");
-                setSearch("");
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        )}
 
         <div className="flex items-center justify-between px-[13px] pt-[18px] min-[601px]:px-[18px]">
           <div>

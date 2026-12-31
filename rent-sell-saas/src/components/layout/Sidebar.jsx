@@ -201,6 +201,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
             <LogOut size={19} strokeWidth={1.8} />
             <span>Log out</span>
           </button>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 [&>p]:m-0">
           <button
             type="button"
             onClick={async () => {
@@ -208,11 +209,12 @@ const Sidebar = ({ user, isOpen, onClose }) => {
               const result = await logoutAll();
               if (!result.success) window.alert(result.message);
             }}
-            className="w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left text-xs text-slate-500 hover:text-red-600"
+            className="cursor-pointer border-0 bg-transparent px-3 py-1 text-[11px] text-slate-500 hover:text-red-600"
           >
             Log out all devices
           </button>
           <LegalLinks />
+          </div>
         </div>
 
         <div className="flex flex-col gap-1 border-t border-gray-200 p-4 text-xs text-slate-500">

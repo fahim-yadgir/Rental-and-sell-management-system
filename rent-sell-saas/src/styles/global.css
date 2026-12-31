@@ -31,3 +31,21 @@
   input, select, textarea { font-size: 16px !important; }
   html { -webkit-tap-highlight-color: transparent; }
 }
+
+/* Smaller summary cards */
+.compact-cards > div { flex-direction: row; align-items: center; gap: 10px; padding: 10px 12px; }
+.compact-cards > div > div:first-child { width: 32px; height: 32px; }
+.compact-cards svg { width: 16px; height: 16px; }
+.compact-cards p { margin: 0; }
+.compact-cards h3 { font-size: 17px; line-height: 1.25; }
+.compact-cards small { display: none; }
+
+/* Sales and Rentals tools: on phones, filters, export and create share one line */
+.bill-tools { display: contents; }
+.compact-cards strong { font-size: 17px; }
+@media (max-width: 767px) {
+  .bill-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+  .bill-tools select { flex: 1 1 0; width: 0; min-width: 0 !important; height: 40px; padding: 0 4px; font-size: 13px !important; }
+  .bill-tools button { flex: none; width: auto !important; height: 40px; padding: 0 10px; white-space: nowrap; }
+  .bill-tools .btn-label { display: none; }
+}

@@ -1000,20 +1000,41 @@ export default function Rentals() {
       {/* HEADER */}
 
       <PageHeader
+        bare={isOwner}
         title="Rentals"
         subtitle="Manage bookings, returns, invoices and rental payments."
       >
-        <button className={btnSecondary} onClick={exportCSV}>
+        {isOwner && (
+          <>
+            <div className="min-w-[220px] flex-1 max-md:w-full max-md:flex-none">
+            <SearchBox
+                value={search}
+                onChange={setSearch}
+                placeholder="Search rental, customer, phone or item..."
+                width={2000}
+              />
+            </div>
+          </>
+        )}
+        <div className={isOwner ? "bill-tools" : "contents"}>
+        {isOwner && (
+          <>
+            <DateFilter compact value={dateFilter} onChange={setDateFilter} />
+            <PaymentMethodFilter allLabel="Payment" value={methodFilter} onChange={setMethodFilter} />
+          </>
+        )}
+        <button className={btnSecondary} onClick={exportCSV} aria-label="Export CSV">
           <Download size={16} />
-          Export CSV
+          <span className="btn-label">Export CSV</span>
         </button>
 
         {mayCreate && (
 <button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
-          Create Rental
+          <span>Create<span className="btn-label"> Rental</span></span>
         </button>
 )}
+        </div>
       </PageHeader>
 
       {maySell && !mayCreate && (
@@ -1030,14 +1051,10 @@ export default function Rentals() {
 
       {isOwner && (
         <>
-      <div className="flex flex-wrap items-center gap-3">
-        <DateFilter value={dateFilter} onChange={setDateFilter} />
-        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
-      </div>
 
       {/* SUMMARY */}
 
-      <SummaryGrid>
+      <SummaryGrid compact={isOwner}>
         <SummaryCard
           icon={CalendarDays}
           tone="green"
@@ -1079,12 +1096,14 @@ export default function Rentals() {
         />
 
         <div className={toolbarClass}>
+          {!isOwner && (
           <SearchBox
-            value={search}
-            onChange={setSearch}
-            placeholder="Search rental, customer, phone or item..."
-            width={300}
-          />
+              value={search}
+              onChange={setSearch}
+              placeholder="Search rental, customer, phone or item..."
+              width={300}
+            />
+          )}
 
           <FilterTabs
             items={[

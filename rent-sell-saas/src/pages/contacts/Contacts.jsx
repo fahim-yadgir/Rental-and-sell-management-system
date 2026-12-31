@@ -8,5 +8,5 @@ const tabs = [
 ];
 
 export default function Contacts() {
-  return <TabbedPage tabs={tabs} />;
+  return <TabbedPage tabs={tabs} hideTabs />;
 }

@@ -2,13 +2,13 @@ import { useSearchParams } from "react-router-dom";
 
 // Shows several existing pages as tabs. All stay mounted, so
 // switching tabs does not reset their data, search or filters.
-export default function TabbedPage({ tabs }) {
+export default function TabbedPage({ tabs, hideTabs = false }) {
   const [params, setParams] = useSearchParams();
   const active = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+    <div className="flex min-w-0 flex-col gap-3">
+      <div role="tablist" hidden={hideTabs} className={hideTabs ? "hidden" : "flex gap-1 overflow-x-auto border-b border-slate-200"}>
         {tabs.map(({ id, label }) => (
           <button
             key={id}

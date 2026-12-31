@@ -4,7 +4,7 @@ import { loadBranches, BRANCH_KEY } from "../../data/serverBranch";
 import { useAuth } from "../../context/AuthContext";
 import { btnSecondary, formInput } from "./classes";
 
-export default function ServerBranchPicker() {
+export default function ServerBranchPicker({ compact = false }) {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [name, setName] = useState("");
@@ -32,6 +32,15 @@ export default function ServerBranchPicker() {
       setError(e.message);
     }
   };
+
+  // In the top bar: only a choice between branches, and only if there is more than one
+  if (compact) {
+    return data?.branches.length > 1 ? (
+      <select aria-label="Branch" value={data.branchId ?? ""} onChange={(e) => choose(e.target.value)} className="h-9 max-w-36 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700">
+        {data.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+      </select>
+    ) : null;
+  }
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">

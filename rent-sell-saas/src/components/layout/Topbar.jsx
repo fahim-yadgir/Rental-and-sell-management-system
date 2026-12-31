@@ -1,8 +1,9 @@
+import ServerBranchPicker from "../ui/ServerBranchPicker";
 import BranchSwitcher from "../ui/BranchSwitcher";
 import { getBranches, activeBranch } from "../../data/branches";
 import { planHasExtras } from "../../utils/permissions";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Menu, Bell, Search, ChevronDown } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
@@ -15,7 +16,23 @@ const rowClass =
   "block w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100";
 
 // Search and alerts use shop data, so only owners and staff see them
-function ShopTools() {
+// Customers and Suppliers switch, in the top bar in place of the search box
+function ContactTabs() {
+  const [params, setParams] = useSearchParams();
+  const active = params.get("tab") === "suppliers" ? "suppliers" : "customers";
+  return (
+    <div role="tablist" className="order-first flex min-w-0 gap-1 rounded-lg bg-slate-100 p-1 max-md:order-none">
+      {["customers", "suppliers"].map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={active === id} onClick={() => setParams({ tab: id }, { replace: true })}
+          className={`cursor-pointer rounded-md border-0 px-2.5 py-1.5 text-[13px] font-semibold capitalize md:px-5 ${active === id ? "bg-blue-600 text-white" : "bg-transparent text-slate-600"}`}>
+          {id}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ShopTools({ title, hideSearch }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
@@ -49,7 +66,8 @@ function ShopTools() {
 
   return (
     <>
-      <div className="relative" onKeyDown={(e) => e.key === "Escape" && setQuery("")}>
+      {title && <h1 className="m-0 min-w-0 truncate text-base font-bold text-slate-800 md:text-xl">{title}</h1>}
+      <div className={title || hideSearch ? "hidden" : "relative"} onKeyDown={(e) => e.key === "Escape" && setQuery("")}>
         <div className="flex h-[39px] max-w-[125px] items-center gap-[9px] rounded-[7px] border border-slate-200 bg-slate-50 px-3 text-slate-400 min-[421px]:max-w-[180px] md:w-[300px] md:max-w-none">
           <Search size={17} />
           <input
@@ -95,6 +113,9 @@ function ShopTools() {
 
 export default function Topbar({ user, onMenuClick }) {
   const navigate = useNavigate();
+  // The owner sees the page name here on Products, in place of the search box
+  const { pathname } = useLocation();
+  const title = user?.role === "owner" ? { "/products": "Products & Inventory", "/sales": "Sales", "/rentals": "Rentals" }[pathname] ?? "" : "";
   const { logout, user: sessionUser } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const roleName = user?.role === "super-admin" ? "Super Admin" : user?.role === "staff" ? "Staff" : "Owner";
@@ -114,7 +135,9 @@ export default function Topbar({ user, onMenuClick }) {
         <Menu size={22} />
       </button>
 
-      {user?.role !== "super-admin" && <ShopTools />}
+      {user?.role !== "super-admin" && <ShopTools title={title} hideSearch={pathname === "/contacts"} />}
+      {title && <ServerBranchPicker compact />}
+      {pathname === "/contacts" && <ContactTabs />}
 
       <div
         className="relative ml-auto border-l border-gray-200 pl-2.5 md:pl-4"
