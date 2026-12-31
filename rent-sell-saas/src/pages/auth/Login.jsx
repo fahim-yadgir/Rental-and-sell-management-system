@@ -1,3 +1,4 @@
+import LoginScene from "../../components/ui/LoginScene";
 import LegalLinks from "../../components/ui/LegalLinks";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -109,49 +110,7 @@ export default function Login() {
   return (
     <div className="grid min-h-screen grid-cols-1 bg-sand min-[701px]:grid-cols-2">
       {/* BRANDING SIDE */}
-      <div className="relative hidden min-h-screen items-center overflow-hidden bg-steel p-[35px] text-white before:absolute before:-right-[180px] before:-bottom-[180px] before:size-[480px] before:rounded-full before:border before:border-gold/20 after:absolute after:-right-[110px] after:-bottom-[110px] after:size-[340px] after:rounded-full after:border after:border-gold/20 min-[701px]:flex min-[951px]:p-[65px]">
-        <div className="relative z-[2] max-w-[510px]">
-          <div className="mb-[45px] grid size-[54px] place-items-center rounded-xl bg-brass text-[32px] font-extrabold text-white">
-            R
-          </div>
-
-          <p className="mb-5 text-[10px] font-bold tracking-[2px] text-gold">
-            BUSINESS MANAGEMENT PLATFORM
-          </p>
-
-          <h1 className="font-display text-[clamp(30px,3.4vw,48px)] leading-[1.3] font-extrabold tracking-[-1.5px]">
-            Manage your business.
-            <br />
-            Simplify every transaction.
-          </h1>
-
-          <p className="mt-[22px] max-w-[400px] text-sm leading-[1.8] text-[#b8b9b8]">
-            One platform to manage products, sales, rentals,
-            purchases, customers and payments.
-          </p>
-
-          <div className="mt-[45px] flex flex-col gap-5">
-            <div className="flex items-center gap-[13px] text-[13px] text-[#e0dfdb]">
-              <ShieldCheck size={18} className="text-gold" />
-              <span>Role-based access</span>
-            </div>
-
-            <div className="flex items-center gap-[13px] text-[13px] text-[#e0dfdb]">
-              <Store size={18} className="text-gold" />
-              <span>Sales and rental management</span>
-            </div>
-
-            <div className="flex items-center gap-[13px] text-[13px] text-[#e0dfdb]">
-              <Users size={18} className="text-gold" />
-              <span>Centralised business operations</span>
-            </div>
-          </div>
-        </div>
-
-        <span className="absolute bottom-7 left-[35px] text-[9px] tracking-[1.5px] text-[#777b7c] min-[951px]:left-[65px]">
-          RENT & SELL MANAGEMENT SYSTEM
-        </span>
-      </div>
+      <LoginScene />
 
       {/* FORM SIDE */}
       <div className="flex min-h-screen items-center justify-center px-[22px] py-[35px] min-[701px]:py-[30px] min-[951px]:px-[35px] min-[951px]:py-[45px]">
@@ -164,9 +123,6 @@ export default function Login() {
           </div>
 
           <div className="mb-7">
-            <span className="text-[10px] font-extrabold tracking-[1.5px] text-brass">
-              WELCOME BACK
-            </span>
             <h2 className="mt-2.5 font-display text-2xl font-extrabold tracking-[-0.7px] text-steel min-[701px]:text-[27px]">
               Sign in to your account
             </h2>

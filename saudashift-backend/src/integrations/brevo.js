@@ -1,9 +1,11 @@
 import { AppError } from "../utils/http.js";
 
 export async function sendOtpEmail(env, to, code, purpose) {
+  // Local development: the code is always printed. It is never printed on the live site
+  const dev = env.APP_ENV === "development";
+  if (dev) console.log(`[dev only] ${purpose} code for ${to}: ${code}`);
   if (!env.BREVO_API_KEY) {
-    if (env.APP_ENV !== "development") throw new AppError(503, "EMAIL_UNAVAILABLE", "Email is not configured.");
-    console.log(`[dev only] ${purpose} code for ${to}: ${code}`);
+    if (!dev) throw new AppError(503, "EMAIL_UNAVAILABLE", "Email is not configured.");
     return;
   }
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
