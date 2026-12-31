@@ -1,3 +1,4 @@
+import LegalLinks from "../ui/LegalLinks";
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
@@ -211,6 +212,7 @@ const Sidebar = ({ user, isOpen, onClose }) => {
           >
             Log out all devices
           </button>
+          <LegalLinks />
         </div>
 
         <div className="flex flex-col gap-1 border-t border-gray-200 p-4 text-xs text-slate-500">

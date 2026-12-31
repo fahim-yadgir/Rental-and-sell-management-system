@@ -64,7 +64,7 @@ test("a trial unlocks the plan once, and only for that shop", async () => {
   assert.equal((await call(A, "POST", "/branches", { name: "Two" })).status, 201);
   assert.equal(await featureStatus(A.shopId, "alerts"), 200);
   assert.equal((await call(B, "GET", "/subscription")).data.plan.name, "Basic");
-  assert.equal((await call(A, "POST", "/subscription/trial", { planId: "plan_pro" })).error.code, "TRIAL_USED");
+  assert.equal((await call(A, "POST", "/subscription/trial", { planId: "plan_plus" })).error.code, "TRIAL_USED");
 });
 
 test("an expired subscription falls back to Basic", async () => {
@@ -74,10 +74,10 @@ test("an expired subscription falls back to Basic", async () => {
 });
 
 test("only the admin assigns plans and edits them", async () => {
-  const body = { planId: "plan_pro", status: "active", days: 30 };
+  const body = { planId: "plan_plus", status: "active", days: 30 };
   assert.equal((await call(A, "POST", `/admin/shops/${A.shopId}/subscription`, body)).status, 403);
   assert.equal((await call(A, "PATCH", "/admin/plans/plan_basic", { branchLimit: 99 })).status, 403);
-  assert.equal((await call(admin, "POST", `/admin/shops/${A.shopId}/subscription`, body)).data.staffLimit, 10);
+  assert.equal((await call(admin, "POST", `/admin/shops/${A.shopId}/subscription`, body)).data.staffLimit, 5);
   assert.equal((await call(admin, "PATCH", "/admin/plans/plan_basic", { name: "Free" })).error.code, "PROTECTED_PLAN");
   assert.equal((await call(admin, "DELETE", `/admin/shops/${A.shopId}/subscription`)).status, 200);
   assert.equal((await call(A, "GET", "/subscription")).data.subscription, null);
@@ -87,4 +87,10 @@ test("the admin sets the trial length", async () => {
   await call(admin, "PUT", "/admin/settings", { trialDays: 7 });
   const { data } = await call(B, "POST", "/subscription/trial", { planId: "plan_plus" });
   assert.equal(data.subscription.endsAt - data.subscription.startsAt, 7 * 86_400_000);
+});
+
+test("Pro and Business are no longer offered", async () => {
+  const body = { planId: "plan_pro", status: "active", days: 30 };
+  assert.equal((await call(admin, "POST", `/admin/shops/${A.shopId}/subscription`, body)).error.code, "PLAN_OFF");
+  assert.deepEqual((await call(A, "GET", "/plans")).data.map((p) => p.name).sort(), ["Basic", "Plus"]);
 });

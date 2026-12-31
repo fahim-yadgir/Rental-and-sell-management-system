@@ -95,7 +95,7 @@ export default function Settings() {
   const [toast, setToast] = useState("");
   useStored("subscriptions", initialSubscriptions); // redraw when the plan changes
   const locked =
-    !planHasExtras() && ["notifications", "whatsapp"].includes(activeSection);
+    !planHasExtras() && activeSection === "notifications";
 
   const updateSection = (section, field, value) => {
     setSettings((previous) => ({
@@ -577,9 +577,9 @@ export default function Settings() {
       return (
         <div className="flex flex-col items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-5">
           <Lock size={22} className="text-amber-700" />
-          <h2 className="text-base font-bold text-slate-800">Requires Plus or Pro</h2>
+          <h2 className="text-base font-bold text-slate-800">Requires Plus</h2>
           <p className="text-sm text-slate-600">
-            {activeSection === "whatsapp" ? "WhatsApp messages" : "Alerts"} are not included in the Basic plan.
+            Alerts are not included in the Basic plan.
           </p>
           <button type="button" className={btnPrimary} onClick={() => setActiveSection("subscription")}>
             View plans
@@ -642,8 +642,8 @@ export default function Settings() {
                 >
                   <Icon size={17} />
                   {section.label}
-                  {!planHasExtras() && ["notifications", "whatsapp"].includes(section.id) && (
-                    <Lock size={13} className="ml-auto" aria-label="Requires Plus or Pro" />
+                  {!planHasExtras() && section.id === "notifications" && (
+                    <Lock size={13} className="ml-auto" aria-label="Requires Plus" />
                   )}
                 </button>
               );

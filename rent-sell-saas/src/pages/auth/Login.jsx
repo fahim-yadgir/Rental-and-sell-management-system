@@ -1,3 +1,4 @@
+import LegalLinks from "../../components/ui/LegalLinks";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -362,6 +363,7 @@ export default function Login() {
               </button>
             )}
           </form>
+          <LegalLinks agree={creating && role === "owner"} />
 
           <div className="mt-6 rounded-md border border-sand-border bg-white px-4 py-3 text-center text-[11px] text-[#777]">
             Are you a staff member?{" "}

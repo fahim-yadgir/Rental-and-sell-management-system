@@ -26,7 +26,10 @@ export function planService({ plans, shops }) {
 
   return {
     entitlements,
-    assign: (shopId, { planId, status, days }) => start(shopId, planId, status, days),
+    async assign(shopId, { planId, status, days }) {
+      if ((await plans.byId(planId))?.active === 0) throw new AppError(409, "PLAN_OFF", "This plan is not offered any more.");
+      return start(shopId, planId, status, days);
+    },
     async startTrial(shopId, planId) {
       if (await plans.everSubscribed(shopId)) throw new AppError(409, "TRIAL_USED", "The free trial has already been used.");
       const plan = await plans.byId(planId);

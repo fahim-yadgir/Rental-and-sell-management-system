@@ -1,3 +1,4 @@
+import Legal from "./pages/legal/Legal";
 import { lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
@@ -11,9 +12,6 @@ import Login from "./pages/auth/Login";
 import StaffLogin from "./pages/auth/StaffLogin";
 
 const StaffDashboard = lazy(() => import("./pages/staff-portal/StaffDashboard"));
-const Automation = lazy(() => import("./pages/whatsapp/Automation"));
-const Wallet = lazy(() => import("./pages/whatsapp/Wallet"));
-const WhatsAppAdmin = lazy(() => import("./pages/super-admin/WhatsAppAdmin"));
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Products = lazy(() => import("./pages/products/Products"));
 const Sales = lazy(() => import("./pages/sales/Sales"));
@@ -64,9 +62,6 @@ const routes = [
   { path: "staff", element: <Staff />, roles: OWNER },
   { path: "settings", element: <Settings />, roles: OWNER },
   { path: "branches", element: <Branches />, roles: OWNER },
-  { path: "whatsapp", element: <Automation />, roles: OWNER },
-  { path: "whatsapp-wallet", element: <Wallet />, roles: OWNER },
-  { path: "whatsapp-admin", element: <WhatsAppAdmin />, roles: SUPER_ADMIN },
 
   // Super admin
   { path: "super-admin", element: <BySession server="dashboard" local={<SuperAdminDashboard />} />, roles: SUPER_ADMIN },
@@ -117,6 +112,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/staff-login" element={<StaffLogin />} />
+      <Route path="/privacy" element={<Legal type="privacy" />} />
+      <Route path="/terms" element={<Legal type="terms" />} />
 
       <Route
         path="/"

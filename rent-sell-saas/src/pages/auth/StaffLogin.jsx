@@ -1,3 +1,4 @@
+import LegalLinks from "../../components/ui/LegalLinks";
 import OtpField from "../../components/ui/OtpField";
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -258,6 +259,7 @@ export default function StaffLogin() {
               {!loading && <ArrowRight size={18} />}
             </button>
           </form>
+          <LegalLinks />
 
           <div className="mt-[35px] flex justify-between gap-2.5 border-t border-sand-border pt-[17px] text-[8px] text-[#999] min-[381px]:text-[9px]">
             <span>Secure business workspace</span>
