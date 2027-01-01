@@ -394,47 +394,44 @@ export default function Expenses() {
         </div>
       )}
 
-      {/* HEADER */}
+      <div className="flex flex-wrap items-center gap-2">
+          <div className="flex h-10 w-full max-w-full items-center gap-[9px] rounded-[7px] border border-slate-200 bg-white px-[11px] text-slate-400 focus-within:border-blue-600 focus-within:shadow-[0_0_0_3px_rgba(37,99,235,0.08)] md:!w-auto md:min-w-[220px] md:flex-1">
+            <Search size={17} />
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[21px] font-bold text-slate-800 min-[701px]:text-[25px]">
-            Expenses
-          </h1>
-          <p className="mt-1.5 text-[13px] text-slate-500">
-            Track and manage your business expenses.
-          </p>
-        </div>
-
-        <div className="flex w-full flex-col gap-2.5 min-[701px]:w-auto min-[701px]:flex-row">
-          <button className={btnSecondary} onClick={exportCSV}>
+            <input
+              placeholder="Search expenses..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="w-full min-w-0 border-0 bg-transparent p-0 text-xs text-slate-800 outline-none placeholder:text-slate-400"
+            />
+          </div>
+        <div className="bill-tools">
+        <DateFilter compact value={dateFilter} onChange={setDateFilter} />
+        <PaymentMethodFilter allLabel="Payment" value={methodFilter} onChange={setMethodFilter} extra={["Cash + Online", ...customMethods]} />
+          <button className={btnSecondary} onClick={exportCSV} aria-label="Export CSV">
             <Download size={16} />
-            Export
+            <span className="btn-label">Export</span>
           </button>
 
           {server.active && (
             <label className={`${btnSecondary} cursor-pointer`}>
               <Upload size={16} />
-              {importing ? "Importing…" : "Import"}
+              <span className="btn-label">{importing ? "Importing…" : "Import"}</span>
               <input type="file" accept=".csv,.json" className="sr-only" disabled={importing} onChange={importFile} />
             </label>
           )}
 
           <button className={btnPrimary} onClick={openCreate}>
             <Plus size={16} />
-            Add Expense
+            <span>Add<span className="btn-label"> Expense</span></span>
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <DateFilter value={dateFilter} onChange={setDateFilter} />
-        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} extra={["Cash + Online", ...customMethods]} />
-      </div>
 
       {/* SUMMARY CARDS */}
 
-      <div className="grid grid-cols-2 gap-2.5 min-[701px]:gap-4 min-[1101px]:grid-cols-4">
+      <div className="compact-cards grid grid-cols-2 gap-2.5 min-[1101px]:grid-cols-4">
         <SummaryCard
           icon={Wallet}
           tone="blue"
@@ -482,16 +479,6 @@ export default function Expenses() {
         {/* FILTERS */}
 
         <div className="flex flex-col items-stretch justify-between gap-[15px] border-y border-slate-200 bg-slate-50 p-[13px] min-[701px]:flex-row min-[701px]:flex-wrap min-[701px]:items-center min-[701px]:px-5 min-[701px]:py-3.5">
-          <div className="flex h-10 w-full max-w-full items-center gap-[9px] rounded-[7px] border border-slate-200 bg-white px-[11px] text-slate-400 focus-within:border-blue-600 focus-within:shadow-[0_0_0_3px_rgba(37,99,235,0.08)] min-[701px]:w-[300px]">
-            <Search size={17} />
-
-            <input
-              placeholder="Search expenses..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="w-full min-w-0 border-0 bg-transparent p-0 text-xs text-slate-800 outline-none placeholder:text-slate-400"
-            />
-          </div>
 
           <select
             value={categoryFilter}

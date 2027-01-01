@@ -13,7 +13,6 @@ import {
 import { btnSecondary, formInput } from "../../components/ui/classes";
 import {
   FilterTabs,
-  PageHeader,
   StatusBadge,
   SummaryCard,
   SummaryGrid,
@@ -217,29 +216,27 @@ export default function Reports() {
       {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
       {/* HEADER */}
 
-      <PageHeader
-        title="Reports & Analytics"
-        subtitle="Track your business performance and financial activity."
-      >
-        <button className={btnSecondary} onClick={exportCSV}>
-          <Download size={16} />
-          Export CSV
-        </button>
-      </PageHeader>
-
-      <DateFilter value={dateFilter} onChange={setDateFilter} />
-
-      <input
-        type="text"
-        placeholder="Search reference or party..."
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className={`${formInput} min-[701px]:w-[300px]`}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          aria-label="Search"
+          placeholder="Search reference or party..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className={`${formInput} md:!w-auto md:min-w-[220px] md:flex-1`}
+        />
+        <div className="bill-tools">
+          <DateFilter compact value={dateFilter} onChange={setDateFilter} />
+          <button className={btnSecondary} onClick={exportCSV} aria-label="Export CSV">
+            <Download size={16} />
+            <span>Export<span className="btn-label"> CSV</span></span>
+          </button>
+        </div>
+      </div>
 
       {/* SUMMARY CARDS */}
 
-      <SummaryGrid>
+      <SummaryGrid compact>
         <SummaryCard
           icon={IndianRupee}
           tone="blue"
@@ -272,7 +269,7 @@ export default function Reports() {
 
       {/* CHART + SUMMARY */}
 
-      <div className="grid grid-cols-1 gap-4 min-[1101px]:grid-cols-[1.4fr_1fr] min-[701px]:gap-[22px]">
+      <div className="grid grid-cols-1 gap-3 min-[1101px]:grid-cols-[1.4fr_1fr]">
         <section className={panelClass}>
           {panelHeader(
             "Financial Overview",

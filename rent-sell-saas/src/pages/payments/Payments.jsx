@@ -31,7 +31,6 @@ import {
   DetailRows,
   EmptyState,
   FormActions,
-  PageHeader,
   PanelHeading,
   SearchBox,
   SummaryCard,
@@ -369,31 +368,34 @@ export default function Payments() {
 
       {/* HEADER */}
 
-      <PageHeader
-        title="Payments"
-        subtitle="Manage customer receipts, supplier payments, refunds and expenses."
-      >
-        <button className={btnSecondary} onClick={exportCSV}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full md:w-auto md:min-w-[220px] md:flex-1">
+          <SearchBox
+              value={search}
+              onChange={setSearch}
+              placeholder="Search payment, party or reference..."
+            />
+        </div>
+        <div className="bill-tools">
+          <DateFilter compact value={dateFilter} onChange={setDateFilter} />
+          <PaymentMethodFilter allLabel="Payment" value={methodFilter} onChange={setMethodFilter} />
+        <button className={btnSecondary} onClick={exportCSV} aria-label="Export CSV">
           <Download size={16} />
-          Export
+          <span className="btn-label">Export</span>
         </button>
 
         <button className={btnPrimary} onClick={openCreate}>
           <Plus size={16} />
-          Add Payment
+          <span>Add<span className="btn-label"> Payment</span></span>
         </button>
-      </PageHeader>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <DateFilter value={dateFilter} onChange={setDateFilter} />
-        <PaymentMethodFilter value={methodFilter} onChange={setMethodFilter} />
+        </div>
       </div>
 
       {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
 
       {/* SUMMARY CARDS */}
 
-      <SummaryGrid>
+      <SummaryGrid compact>
         <SummaryCard
           icon={ArrowDownLeft}
           tone="green"
@@ -428,7 +430,7 @@ export default function Payments() {
 
       {/* STATUS OVERVIEW */}
 
-      <div className="grid grid-cols-1 gap-2.5 min-[701px]:grid-cols-3 min-[701px]:gap-4">
+      <div className="grid grid-cols-3 gap-2.5">
         {[
           [CheckCircle, "Completed", completedPayments.length, "text-green-600"],
           [Clock, "Pending", pendingPayments.length, "text-amber-600"],
@@ -436,7 +438,7 @@ export default function Payments() {
         ].map(([Icon, label, count, color]) => (
           <div
             key={label}
-            className="flex items-center gap-3 rounded-[10px] border border-slate-200 bg-white px-[18px] py-3.5"
+            className="flex items-center gap-3 rounded-[10px] border border-slate-200 bg-white px-3 py-2"
           >
             <Icon size={17} className={color} />
             <div className="flex flex-col gap-[3px]">
@@ -466,11 +468,6 @@ export default function Payments() {
         />
 
         <div className={toolbarClass}>
-          <SearchBox
-            value={search}
-            onChange={setSearch}
-            placeholder="Search payment, party or reference..."
-          />
 
           <div className="flex flex-col gap-2.5 min-[701px]:flex-row">
             <select

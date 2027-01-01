@@ -43,9 +43,11 @@
 /* Sales and Rentals tools: on phones, filters, export and create share one line */
 .bill-tools { display: contents; }
 .compact-cards strong { font-size: 17px; }
+@media (max-width: 767px) { .staff-cards > * > div:first-child { display: none; } }
 @media (max-width: 767px) {
-  .bill-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
-  .bill-tools select { flex: 1 1 0; width: 0; min-width: 0 !important; height: 40px; padding: 0 4px; font-size: 13px !important; }
-  .bill-tools button { flex: none; width: auto !important; height: 40px; padding: 0 10px; white-space: nowrap; }
+  .bill-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
+  .bill-tools select { flex: 1 1 0; width: 0; min-width: 0 !important; height: 40px; padding: 0 2px; font-size: 12px !important; }
+  .bill-tools button { flex: none; width: auto !important; height: 40px; padding: 0 8px; white-space: nowrap; }
   .bill-tools .btn-label { display: none; }
+  .bill-tools label { flex: none; width: auto !important; height: 40px; padding: 0 8px; }
 }

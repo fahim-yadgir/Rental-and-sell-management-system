@@ -30,10 +30,10 @@ function useData(load) {
   return { data, message, run };
 }
 
-function Page({ title, message, data, children }) {
+function Page({ title, message, data, children, bare = false }) {
   return (
     <div className={pageStack}>
-      <PageHeader title={title} subtitle="Live data from the server." />
+      {!bare && <PageHeader title={title} subtitle="Live data from the server." />}
       {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
       {data ? children : <p className="text-sm text-slate-400">Loading…</p>}
     </div>
@@ -177,7 +177,7 @@ function Tickets({ base }) {
   }, "Reply sent.");
 
   return (
-    <Page title="Support" message={message} data={data}>
+    <Page title="Support" message={message} data={data} bare={!admin}>
       {!admin && (
         <form className={`${panelClass} grid gap-2 p-3`} onSubmit={(e) => {
           e.preventDefault();

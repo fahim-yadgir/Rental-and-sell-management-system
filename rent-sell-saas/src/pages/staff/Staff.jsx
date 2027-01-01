@@ -29,7 +29,6 @@ import {
 import Modal from "../../components/ui/Modal";
 import FormGroup from "../../components/ui/FormGroup";
 import {
-  PageHeader,
   SearchBox,
   StatusBadge,
   SummaryCard,
@@ -43,7 +42,6 @@ import {
   rowClass,
   selectClass,
   tdClass,
-  toolbarClass,
 } from "../../components/ui/common";
 import { useStored } from "../../data/store";
 import { useServerStaff } from "../../data/serverStaff";
@@ -342,20 +340,35 @@ export default function Staff() {
 
       {/* HEADER */}
 
-      <PageHeader
-        title="Staff Management"
-        subtitle={`Manage your shop employees and their accounts. ${plan} plan: ${activeCount} of ${staffLimit} active staff.`}
-      >
-        <button className={btnSecondary} onClick={exportCSV}>
-          <Download size={16} />
-          Export
-        </button>
-
-        <button className={btnPrimary} onClick={openAddModal}>
-          <UserPlus size={17} />
-          Add Staff
-        </button>
-      </PageHeader>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full md:w-auto md:min-w-[220px] md:flex-1">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search by name, email or phone..."
+          />
+        </div>
+        <div className="bill-tools">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Status"
+            className={`${selectClass} md:!w-[160px]`}
+          >
+            <option value="All">All Staff</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+          <button className={btnSecondary} onClick={exportCSV} aria-label="Export CSV">
+            <Download size={16} />
+            <span className="btn-label">Export</span>
+          </button>
+          <button className={btnPrimary} onClick={openAddModal}>
+            <UserPlus size={17} />
+            <span>Add<span className="btn-label"> Staff</span></span>
+          </button>
+        </div>
+      </div>
 
       {activeCount >= staffLimit && (
         <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
@@ -365,7 +378,7 @@ export default function Staff() {
 
       {/* SUMMARY CARDS */}
 
-      <div className="grid grid-cols-1 gap-2.5 min-[701px]:grid-cols-3 min-[701px]:gap-4">
+      <div className="compact-cards grid grid-cols-3 gap-2 staff-cards">
         <SummaryCard
           icon={Users}
           tone="blue"
@@ -376,7 +389,7 @@ export default function Staff() {
           icon={UserCheck}
           tone="green"
           label="Active Staff"
-          value={activeCount}
+          value={`${activeCount} / ${staffLimit}`}
         />
         <SummaryCard
           icon={UserX}
@@ -389,23 +402,6 @@ export default function Staff() {
       {/* STAFF TABLE */}
 
       <section className={panelClass}>
-        <div className={`${toolbarClass} border-t-0`}>
-          <SearchBox
-            value={search}
-            onChange={setSearch}
-            placeholder="Search by name, email or phone..."
-          />
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={selectClass}
-          >
-            <option value="All">All Staff</option>
-            <option value="Active">Active</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-        </div>
 
         <TableWrap
           minWidth={900}

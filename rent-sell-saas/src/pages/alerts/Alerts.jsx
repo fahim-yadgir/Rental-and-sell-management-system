@@ -11,15 +11,12 @@ import {
   CalendarDays,
   IndianRupee,
   AlertCircle,
-  Filter,
 } from "lucide-react";
 
 import { btnPrimary, btnSecondary, formInput } from "../../components/ui/classes";
 import Modal from "../../components/ui/Modal";
 import {
   EmptyState,
-  PageHeader,
-  PanelHeading,
   SearchBox,
   StatusBadge,
   SummaryCard,
@@ -28,9 +25,7 @@ import {
   footerClass,
   pageStack,
   panelClass,
-  selectClass,
   summaryTones,
-  toolbarClass,
 } from "../../components/ui/common";
 import { useAlerts } from "../../data/shop";
 import AlertRecord from "./AlertRecord";
@@ -188,28 +183,57 @@ export default function Alerts() {
 
       {/* HEADER */}
 
-      <PageHeader
-        title="Alerts & Notifications"
-        subtitle="Stay updated with important business activities."
-      >
-        {!isStaff && <button className={btnSecondary} onClick={deleteAllRead}>
-          <Trash2 size={16} />
-          Clear Read
-        </button>}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-full md:w-auto md:min-w-[220px] md:flex-1">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search notifications..."
+          />
+        </div>
+        <div className="bill-tools">
+              <select
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+                aria-label="Category"
+                className={`${formInput} md:!w-[180px]`}
+              >
+                <option value="all">All Categories</option>
 
-        <button
-          className={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-50`}
-          onClick={markAllAsRead}
-          disabled={unreadCount === 0}
-        >
-          <CheckCheck size={16} />
-          Mark All Read
-        </button>
-      </PageHeader>
+                {categoryOptions.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Read or unread"
+              className={`${formInput} md:!w-[170px]`}
+            >
+              <option value="all">All Notifications</option>
+              <option value="unread">Unread Only</option>
+              <option value="read">Read Only</option>
+            </select>
+          {!isStaff && <button className={btnSecondary} onClick={deleteAllRead} aria-label="Clear read">
+            <Trash2 size={16} />
+            <span className="btn-label">Clear Read</span>
+          </button>}
+          <button
+            className={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-50`}
+            onClick={markAllAsRead}
+            disabled={unreadCount === 0}
+          >
+            <CheckCheck size={16} />
+            <span>Read<span className="btn-label"> all</span></span>
+          </button>
+        </div>
+      </div>
 
       {/* SUMMARY CARDS */}
 
-      <SummaryGrid>
+      <SummaryGrid compact>
         <SummaryCard
           icon={Bell}
           tone="blue"
@@ -239,52 +263,6 @@ export default function Alerts() {
       {/* NOTIFICATIONS */}
 
       <section className={panelClass}>
-        <PanelHeading
-          title="All Notifications"
-          subtitle="Review your recent business alerts."
-          badge={`${filteredAlerts.length} Alerts`}
-        />
-
-        <div className={toolbarClass}>
-          <SearchBox
-            value={search}
-            onChange={setSearch}
-            placeholder="Search notifications..."
-          />
-
-          <div className="flex flex-col gap-2.5 min-[701px]:flex-row">
-            <div className="relative">
-              <Filter
-                size={15}
-                className="pointer-events-none absolute top-1/2 left-[11px] -translate-y-1/2 text-slate-400"
-              />
-
-              <select
-                value={categoryFilter}
-                onChange={(event) => setCategoryFilter(event.target.value)}
-                className={`${formInput} pl-[34px] min-[701px]:w-[200px]`}
-              >
-                <option value="all">All Categories</option>
-
-                {categoryOptions.map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className={selectClass}
-            >
-              <option value="all">All Notifications</option>
-              <option value="unread">Unread Only</option>
-              <option value="read">Read Only</option>
-            </select>
-          </div>
-        </div>
 
         {/* LIST */}
 
@@ -295,12 +273,12 @@ export default function Alerts() {
             return (
               <div
                 key={alert.id}
-                className={`flex items-start gap-3 border-b border-slate-100 px-[17px] py-4 last:border-b-0 min-[701px]:gap-4 min-[701px]:px-5 ${
+                className={`flex items-start gap-3 border-b border-slate-100 px-3 py-3 last:border-b-0 min-[701px]:gap-4 min-[701px]:px-5 ${
                   alert.read ? "bg-white" : "bg-blue-50/50"
                 }`}
               >
                 <div
-                  className={`flex size-[42px] shrink-0 items-center justify-center rounded-[9px] ${
+                  className={`flex size-9 shrink-0 min-[701px]:size-[42px] items-center justify-center rounded-[9px] ${
                     summaryTones[categoryTone[alert.category] || "slate"]
                   }`}
                 >
@@ -332,7 +310,7 @@ export default function Alerts() {
                     )}
                   </div>
 
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs break-words text-slate-500">
                     {alert.message}
                   </p>
 
@@ -347,7 +325,7 @@ export default function Alerts() {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex shrink-0 flex-col items-center gap-1 min-[701px]:flex-row">
                   {!alert.read && (
                     <button
                       title="Mark as read"

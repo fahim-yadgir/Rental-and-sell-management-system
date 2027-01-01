@@ -27,7 +27,6 @@ import {
 } from "../../components/ui/classes";
 import FormGroup from "../../components/ui/FormGroup";
 import {
-  PageHeader,
   Toast,
   pageStack,
   panelClass,
@@ -612,16 +611,11 @@ export default function Settings() {
     <div className={pageStack}>
       <Toast message={toast} />
 
-      <PageHeader
-        title="Settings"
-        subtitle="Manage your business preferences and configurations."
-      />
-
-      <div className="grid grid-cols-1 items-start gap-4 min-[901px]:grid-cols-[240px_1fr] min-[701px]:gap-[22px]">
+      <div className="grid grid-cols-1 items-start gap-3 min-[901px]:grid-cols-[220px_1fr]">
         {/* SECTION MENU */}
 
-        <aside className={`${panelClass} p-3 min-[901px]:sticky min-[901px]:top-[84px]`}>
-          <h3 className="px-2.5 pt-1.5 pb-2.5 text-[10px] font-bold tracking-[1.5px] text-slate-400">
+        <aside className={`${panelClass} min-w-0 p-2 min-[901px]:sticky min-[901px]:top-[84px]`}>
+          <h3 className="max-[900px]:hidden px-2.5 pt-1.5 pb-2.5 text-[10px] font-bold tracking-[1.5px] text-slate-400">
             GENERAL SETTINGS
           </h3>
 
@@ -653,7 +647,7 @@ export default function Settings() {
 
         {/* CONTENT */}
 
-        <main className={`${panelClass} min-w-0 p-[17px] min-[701px]:p-6`}>
+        <main className={`${panelClass} min-w-0 p-3 min-[701px]:p-6`}>
           <form onSubmit={handleSave}>
             {renderActiveSection()}
 
