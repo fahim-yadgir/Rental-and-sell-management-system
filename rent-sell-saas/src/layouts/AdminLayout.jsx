@@ -1,6 +1,7 @@
 import ServerBranchPicker from "../components/ui/ServerBranchPicker";
 import { useLocation } from "react-router-dom";
 import { Suspense } from "react";
+import { BusyIndicator, PageLoader } from "../components/ui/Loader";
 import { useState } from "react";
 import { Outlet } from "react-router-dom";
 
@@ -32,7 +33,8 @@ export default function AdminLayout() {
 
         <main className={`min-w-0 flex-1 p-4 pb-[calc(96px+env(safe-area-inset-bottom))] md:p-6 ${["/products", "/sales", "/rentals", "/spending", "/payments", "/alerts", "/reports", "/staff", "/help", "/settings", "/dashboard"].includes(pathname) && user?.role !== "super-admin" ? "!pt-3 md:!pt-4" : ""}`}>
           {(["/products", "/sales", "/rentals", "/spending", "/payments", "/alerts", "/reports", "/staff", "/help", "/settings", "/dashboard"].includes(pathname) || (pathname === "/dashboard" && user?.role === "staff")) && !(["/products", "/sales", "/rentals", "/spending", "/payments", "/alerts", "/reports", "/staff", "/help", "/settings", "/dashboard"].includes(pathname) && user?.role !== "super-admin") && <ServerBranchPicker />}
-          <Suspense fallback={<p className="p-4 text-sm text-slate-500">Loading…</p>}>
+          <BusyIndicator />
+          <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>
         </main>

@@ -5,7 +5,25 @@ const listeners = new Set();
 export const onDataChange = (listener) => listeners.add(listener);
 const changed = () => listeners.forEach((listener) => listener());
 
-export async function api(path, { method = "GET", body, csrf, key } = {}) {
+let pending = 0;
+const busyListeners = new Set();
+const track = (step) => { pending += step; busyListeners.forEach((listener) => listener(pending > 0)); };
+export const onBusy = (listener) => {
+  busyListeners.add(listener);
+  listener(pending > 0);
+  return () => busyListeners.delete(listener);
+};
+
+export async function api(...args) {
+  track(1);
+  try {
+    return await request(...args);
+  } finally {
+    track(-1);
+  }
+}
+
+async function request(path, { method = "GET", body, csrf, key } = {}) {
   let res;
   // Saving, deleting, signing in or out makes saved lists out of date
   if (method !== "GET") changed();

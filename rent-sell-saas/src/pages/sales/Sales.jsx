@@ -1,3 +1,4 @@
+import PartialReturn from "../../components/ui/PartialReturn";
 import { useLocation } from "react-router-dom";
 import { billMessage } from "../../utils/billMessage";
 import { useServerSales } from "../../data/serverSales";
@@ -1397,6 +1398,21 @@ export default function Sales() {
             </form>
           )}
 
+          {server.active && isOwner && selectedSale.status !== "cancelled" && selectedSale.items.some((i) => i.quantity > (i.returnedQty || 0)) && (
+            <PartialReturn
+              key={selectedSale.serverId}
+              rental={selectedSale}
+              onSave={async (items) => {
+                try {
+                  await server.returnSome(selectedSale, items);
+                  setSelectedId(null);
+                  notify("Returned items saved.");
+                } catch (error) {
+                  notify(error.message);
+                }
+              }}
+            />
+          )}
           <div className="mt-5 flex flex-col-reverse gap-2.5 min-[481px]:flex-row min-[481px]:justify-end">
             <button
               className={`${btnSecondary} w-full min-[481px]:w-auto`}

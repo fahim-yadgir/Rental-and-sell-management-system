@@ -51,3 +51,6 @@
   .bill-tools .btn-label { display: none; }
   .bill-tools label { flex: none; width: auto !important; height: 40px; padding: 0 8px; }
 }
+
+/* Dropdowns never get wider than their box or the screen */
+select { max-width: 100%; text-overflow: ellipsis; }

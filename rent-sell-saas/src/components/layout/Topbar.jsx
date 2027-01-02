@@ -84,7 +84,7 @@ function ShopTools({ title, hideSearch }) {
         </div>
 
         {text && (
-          <div className="absolute top-[44px] left-0 w-[260px] rounded-lg border border-slate-200 bg-white py-1 shadow-lg md:w-[300px]">
+          <div className="absolute top-[44px] left-0 w-[260px] max-w-[calc(100vw-96px)] rounded-lg border border-slate-200 bg-white py-1 shadow-lg md:w-[300px]">
             {results.map((r) => (
               <button key={r.key} type="button" className={rowClass} onClick={() => open(r.to)}>
                 <strong className="block">{r.label}</strong>

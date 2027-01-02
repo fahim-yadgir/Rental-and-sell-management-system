@@ -130,8 +130,18 @@ export function useServerSales(onError, statusFor = defaultStatus, view) {
     items: sale.items.filter((i) => i.quantity > i.returnedQty).map((i) => ({ productId: i.productId, quantity: i.quantity - i.returnedQty })),
   }));
 
+  // Some items came back. `after` is the item list with the new returned quantities
+  const returnSome = (sale, after) => {
+    const items = after
+      .map((item, i) => ({ productId: item.productId, quantity: item.returnedQty - (sale.items[i].returnedQty || 0) }))
+      .filter((item) => item.quantity > 0);
+    return items.length
+      ? run(() => send(`/sales/${sale.serverId}/returns`, "POST", { reason: "Returned by customer", items }))
+      : Promise.resolve();
+  };
+
   // Every bill matching the filters, for CSV export
   const allMatching = async () => (await fetchAll(`/sales?include=details&${filters}`)).map(toSaleRef.current);
 
-  return { allMatching, active, products, mayViewProducts, ...data, summary, tax, create, pay, cancel };
+  return { allMatching, active, products, mayViewProducts, ...data, summary, tax, create, pay, cancel, returnSome };
 }
