@@ -43,7 +43,7 @@ export function useServerSales(onError, statusFor = defaultStatus, view) {
 
   const load = useCallback(async () => {
     const request = ++latest.current;
-    const bills = !view ? fetchAll("/sales?include=details")
+    const bills = !mayView ? [] : !view ? fetchAll("/sales?include=details")
       : api(`/sales?include=details&${filters}&limit=${PAGE_SIZE}&offset=${view.page * PAGE_SIZE}`);
     const totals = view && mayView ? api(`/sales/summary?${filters}`) : null;
     const [details, customers, current, removed] = await Promise.all([

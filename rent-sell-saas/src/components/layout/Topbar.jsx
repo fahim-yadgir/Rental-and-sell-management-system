@@ -1,3 +1,4 @@
+import { useCan } from "../../data/useCan";
 import ServerBranchPicker from "../ui/ServerBranchPicker";
 import BranchSwitcher from "../ui/BranchSwitcher";
 import { getBranches, activeBranch } from "../../data/branches";
@@ -35,6 +36,7 @@ function TopTabs({ ids }) {
 }
 
 function ShopTools({ title, hideSearch }) {
+  const can = useCan();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
@@ -94,7 +96,7 @@ function ShopTools({ title, hideSearch }) {
         )}
       </div>
 
-      {planHasExtras() && (
+      {planHasExtras() && can("notifications") && (
 <button
         type="button"
         onClick={() => navigate("/alerts")}
@@ -117,7 +119,7 @@ export default function Topbar({ user, onMenuClick }) {
   const navigate = useNavigate();
   // The owner sees the page name here on Products, in place of the search box
   const { pathname } = useLocation();
-  const title = pathname === "/alerts" ? "Alerts & Notifications" : user?.role === "owner" ? { "/products": "Products & Inventory", "/sales": "Sales", "/rentals": "Rentals", "/payments": "Payments", "/reports": "Reports & Analytics", "/staff": "Staff Management", "/help": "Support", "/settings": "Settings" }[pathname] ?? "" : "";
+  const title = pathname === "/alerts" ? "Alerts & Notifications" : user?.role !== "super-admin" ? { "/products": "Products & Inventory", "/sales": "Sales", "/rentals": "Rentals", "/payments": "Payments", "/reports": "Reports & Analytics", "/staff": "Staff Management", "/help": "Support", "/settings": "Settings", "/dashboard": "Dashboard" }[pathname] ?? "" : "";
   const { logout, user: sessionUser } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const roleName = user?.role === "super-admin" ? "Super Admin" : user?.role === "staff" ? "Staff" : "Owner";

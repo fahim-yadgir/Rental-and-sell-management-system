@@ -1,3 +1,4 @@
+import { useCan } from "../../data/useCan";
 import AlertsPanel from "../../components/ui/AlertsPanel";
 import { useNavigate } from "react-router-dom";
 import { CalendarDays, Clock, Package, Plus, ShoppingCart } from "lucide-react";
@@ -13,6 +14,7 @@ import { initialProducts, initialRentals, initialSales } from "../../data/sample
 // Today's work only. No profit, expense or supplier figures.
 export default function StaffDashboard() {
   const navigate = useNavigate();
+  const can = useCan();
   const [localProducts] = useStored("products", initialProducts, "rent-sell-products-v1");
   const [localSales] = useStored("sales", initialSales);
   const [localRentals] = useStored("rentals", initialRentals);
@@ -39,28 +41,33 @@ export default function StaffDashboard() {
 
   return (
     <div className={pageStack}>
-      <PageHeader title="Staff Dashboard" subtitle="Your work for today.">
+      <PageHeader bare>
+        {can("rentals") && (
         <button className={btnSecondary} onClick={() => navigate("/rentals")}>
           <CalendarDays size={16} />
           Rentals
         </button>
+        )}
+        {can("sales") && (
         <button className={btnPrimary} onClick={() => navigate("/sales")}>
           <Plus size={16} />
           Sales
         </button>
+        )}
       </PageHeader>
 
       {loadError && <p role="alert" className="text-sm text-red-600">{loadError}</p>}
 
       <AlertsPanel />
 
-      <SummaryGrid>
-        <SummaryCard icon={ShoppingCart} tone="blue" label="Today's Sales" value={todaySales.length} />
-        <SummaryCard icon={CalendarDays} tone="green" label="Today's Rentals" value={todayRentals.length} />
-        <SummaryCard icon={Clock} tone="red" label="Returns Due" value={due.length} />
-        <SummaryCard icon={Package} tone="amber" label="Low Stock" value={shop.mayViewProducts === false ? "—" : lowStock.length} />
+      <SummaryGrid compact>
+        {can("sales") && <SummaryCard icon={ShoppingCart} tone="blue" label="Today's Sales" value={todaySales.length} />}
+        {can("rentals") && <SummaryCard icon={CalendarDays} tone="green" label="Today's Rentals" value={todayRentals.length} />}
+        {can("rentals") && <SummaryCard icon={Clock} tone="red" label="Returns Due" value={due.length} />}
+        {can("products") && <SummaryCard icon={Package} tone="amber" label="Low Stock" value={shop.mayViewProducts === false ? "—" : lowStock.length} />}
       </SummaryGrid>
 
+      {can("rentals") && (
       <section className={panelClass}>
         <PanelHeading title="Returns Due" subtitle="Due today or overdue." />
         <TableWrap minWidth={520} headings={["Rental", "Customer", "Return Date", "Status"]}>
@@ -75,6 +82,7 @@ export default function StaffDashboard() {
         </TableWrap>
         {due.length === 0 && <p className="py-8 text-center text-xs text-slate-400">No returns due.</p>}
       </section>
+      )}
     </div>
   );
 }

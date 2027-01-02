@@ -1000,11 +1000,11 @@ export default function Rentals() {
       {/* HEADER */}
 
       <PageHeader
-        bare={isOwner}
+        bare
         title="Rentals"
         subtitle="Manage bookings, returns, invoices and rental payments."
       >
-        {isOwner && (
+        {(
           <>
             <div className="min-w-[220px] flex-1 max-md:w-full max-md:flex-none">
             <SearchBox
@@ -1016,8 +1016,8 @@ export default function Rentals() {
             </div>
           </>
         )}
-        <div className={isOwner ? "bill-tools" : "contents"}>
-        {isOwner && (
+        <div className="bill-tools">
+        {(
           <>
             <DateFilter compact value={dateFilter} onChange={setDateFilter} />
             <PaymentMethodFilter allLabel="Payment" value={methodFilter} onChange={setMethodFilter} />
@@ -1054,7 +1054,7 @@ export default function Rentals() {
 
       {/* SUMMARY */}
 
-      <SummaryGrid compact={isOwner}>
+      <SummaryGrid compact>
         <SummaryCard
           icon={CalendarDays}
           tone="green"
@@ -1096,14 +1096,6 @@ export default function Rentals() {
         />
 
         <div className={toolbarClass}>
-          {!isOwner && (
-          <SearchBox
-              value={search}
-              onChange={setSearch}
-              placeholder="Search rental, customer, phone or item..."
-              width={300}
-            />
-          )}
 
           <FilterTabs
             items={[

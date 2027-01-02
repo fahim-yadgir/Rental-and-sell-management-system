@@ -788,11 +788,11 @@ export default function Sales() {
       {/* HEADER */}
 
       <PageHeader
-        bare={isOwner}
+        bare
         title="Sales"
         subtitle="Create invoices, track payments and print bills."
       >
-        {isOwner && (
+        {(
           <>
             <div className="min-w-[220px] flex-1 max-md:w-full max-md:flex-none">
             <SearchBox
@@ -804,8 +804,8 @@ export default function Sales() {
             </div>
           </>
         )}
-        <div className={isOwner ? "bill-tools" : "contents"}>
-        {isOwner && (
+        <div className="bill-tools">
+        {(
           <>
             <DateFilter compact value={dateFilter} onChange={setDateFilter} />
             <PaymentMethodFilter allLabel="Payment" value={methodFilter} onChange={setMethodFilter} />
@@ -836,7 +836,7 @@ export default function Sales() {
 
       {/* SUMMARY CARDS */}
 
-      <SummaryGrid compact={isOwner}>
+      <SummaryGrid compact>
         <SummaryCard
           icon={ShoppingCart}
           tone="blue"
@@ -878,14 +878,6 @@ export default function Sales() {
         />
 
         <div className={toolbarClass}>
-          {!isOwner && (
-          <SearchBox
-              value={search}
-              onChange={setSearch}
-              placeholder="Search invoice, customer or phone..."
-              width={300}
-            />
-          )}
 
           <FilterTabs
             items={[

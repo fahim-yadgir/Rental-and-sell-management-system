@@ -328,25 +328,14 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 text-slate-800 min-[551px]:gap-[22px]">
+    <div className="flex min-w-0 flex-col gap-3 text-slate-800">
       {data.loadError && <p role="alert" className="text-sm text-red-600">{data.loadError}</p>}
       <AlertsPanel />
 
       {/* PAGE HEADING */}
 
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800">
-            Business Overview
-          </h2>
-          <p className="mt-1 text-[13px] text-slate-500">
-            Here's what's happening with your business today.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-600">
-          <PaymentMethodFilter value={paymentMethod} onChange={setPaymentMethod} />
-          <CalendarDays size={16} />
+        <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-600 [&>select]:max-md:w-0 [&>select]:max-md:flex-1">
+          <PaymentMethodFilter allLabel="Payment" value={paymentMethod} onChange={setPaymentMethod} />
           <select
             aria-label="Period"
             value={period}
@@ -371,82 +360,61 @@ export default function Dashboard() {
               />
             ))}
         </div>
-      </div>
 
       {/* STATISTICS */}
 
-      <div className="grid grid-cols-1 gap-4 min-[551px]:grid-cols-2 min-[1201px]:grid-cols-4">
-        {statistics.map((item) => {
-          const Icon = item.icon;
-
-          return (
-            <div
-              className="min-w-0 rounded-[9px] border border-slate-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_5px_18px_rgba(15,23,42,0.05)] min-[551px]:p-5"
-              key={item.title}
-            >
-              <div className="mb-[17px] flex items-center justify-between">
-                <div
-                  className={`grid size-10 place-items-center rounded-lg ${
-                    statIconColors[item.color] || statIconColors.blue
-                  }`}
-                >
-                  <Icon size={21} />
-                </div>
-              </div>
-
-              <h3 className="text-[25px] font-[750] tracking-[-0.7px] text-slate-900">
-                {item.value}
-              </h3>
-              <p className="mt-[5px] text-xs font-semibold text-slate-600">
-                {item.title}
-              </p>
-
-              <span className="mt-2 block text-[10px] text-slate-400">
-                {item.description}
-              </span>
+      <div className="grid grid-cols-2 gap-2.5 min-[1101px]:grid-cols-4">
+        {statistics.map(({ title, value, description, icon: Icon, color }) => (
+          <div key={title} title={description} className="flex min-w-0 items-center gap-2.5 rounded-[9px] border border-slate-200 bg-white px-3 py-2.5">
+            <div className={`grid size-8 shrink-0 place-items-center rounded-lg ${statIconColors[color] || statIconColors.blue}`}>
+              <Icon size={16} />
             </div>
-          );
-        })}
+            <div className="min-w-0">
+              <p className="truncate text-[11px] text-slate-500">{title}</p>
+              <h3 className="text-[17px] leading-tight font-bold text-slate-900">{value}</h3>
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* SECONDARY STATISTICS */}
 
-      <div className="grid grid-cols-1 gap-4 min-[801px]:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 min-[801px]:grid-cols-3">
 
-        <div className="flex items-center gap-3.5 rounded-[9px] border border-slate-200 bg-white p-[18px]">
-          <div className="grid size-[43px] min-w-[43px] place-items-center rounded-lg bg-blue-50 text-blue-600">
+        <div className="flex items-center gap-2.5 rounded-[9px] border border-slate-200 bg-white px-3 py-2">
+          <div className="grid size-8 min-w-8 place-items-center rounded-lg bg-blue-50 text-blue-600">
             <IndianRupee size={20} />
           </div>
 
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-500">Revenue</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.periodRevenue}</h3>
+            <h3 className="text-[17px] leading-tight font-bold text-slate-900">{data.periodRevenue}</h3>
             <small className="text-[10px] text-slate-400">Sales and rentals: {periodLabel}</small>
           </div>
         </div>
 
-        <div className="flex items-center gap-3.5 rounded-[9px] border border-slate-200 bg-white p-[18px]">
-          <div className="grid size-[43px] min-w-[43px] place-items-center rounded-lg bg-blue-50 text-blue-600">
+        <div className="flex items-center gap-2.5 rounded-[9px] border border-slate-200 bg-white px-3 py-2">
+          <div className="grid size-8 min-w-8 place-items-center rounded-lg bg-blue-50 text-blue-600">
             <Wallet size={20} />
           </div>
 
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-500">Pending Payments</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.pendingAmount}</h3>
+            <h3 className="text-[17px] leading-tight font-bold text-slate-900">{data.pendingAmount}</h3>
             <small className="flex items-center gap-1 text-[10px] text-slate-400">
               {data.pendingCount} outstanding invoices
             </small>
           </div>
         </div>
 
-        <div className="flex items-center gap-3.5 rounded-[9px] border border-slate-200 bg-white p-[18px]">
-          <div className="grid size-[43px] min-w-[43px] place-items-center rounded-lg bg-blue-50 text-blue-600">
+        <div className="flex items-center gap-2.5 rounded-[9px] border border-slate-200 bg-white px-3 py-2">
+          <div className="grid size-8 min-w-8 place-items-center rounded-lg bg-blue-50 text-blue-600">
             <Boxes size={20} />
           </div>
 
           <div className="min-w-0">
             <span className="block text-[11px] text-slate-500">Available Stock</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{data.availableUnits.toLocaleString("en-IN")} Units</h3>
+            <h3 className="text-[17px] leading-tight font-bold text-slate-900">{data.availableUnits.toLocaleString("en-IN")} Units</h3>
             <small className="flex items-center gap-1 text-[10px] text-slate-400">
               Across all products
             </small>
@@ -464,7 +432,7 @@ export default function Dashboard() {
         ].map((item) => (
           <div key={item.label} className="rounded-[9px] border border-slate-200 bg-white p-[18px]">
             <span className="block text-[11px] text-slate-500">{item.label}</span>
-            <h3 className="my-[5px] text-xl font-[750] text-slate-900">{item.value}</h3>
+            <h3 className="text-[17px] leading-tight font-bold text-slate-900">{item.value}</h3>
             <small className="text-[10px] text-slate-400">
               {item.note}: {periodLabel} · {paymentMethod === "all" ? "All methods" : paymentMethod}
               {item.refunded > 0 && `. Refunded: ₹${item.refunded.toLocaleString("en-IN")}`}

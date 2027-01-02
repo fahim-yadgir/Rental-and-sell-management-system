@@ -418,17 +418,6 @@ export default function Products() {
     <div className="flex min-w-0 flex-col gap-3 text-slate-800">
       {/* HEADING */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {isStaff && (
-          <div>
-            <span className={eyebrow}>INVENTORY MANAGEMENT</span>
-            <h1 className="mt-1.5 text-[25px] font-bold text-slate-800">
-              Products & Inventory
-            </h1>
-            <p className="mt-1.5 text-[13px] text-slate-500">
-              Manage your products, stock levels, categories and pricing.
-            </p>
-          </div>
-        )}
 
           <div className="flex min-w-[220px] flex-1 items-center gap-2">
             <div className="flex h-[37px] w-full flex-1 items-center gap-2 rounded-[7px] border border-slate-200 bg-slate-50 px-[11px] text-slate-400">
